@@ -929,7 +929,7 @@ export async function runAgent(params: RunParams): Promise<RunOutcome> {
                 content:
                   '停止搜索。你已经获得足够的结果，请立即综合已返回的搜索结果给出最终回答，不要继续调用 web_search。',
               });
-              continue;
+              break;
             }
           }
           const isSkillRead = call.name === 'skill_read_file' || call.name === 'read_skill_file';
