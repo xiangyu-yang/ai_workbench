@@ -636,6 +636,7 @@ export async function runAgent(params: RunParams): Promise<RunOutcome> {
     let memoryToolCalls = 0;
     let memoryToolMisses = 0;
     let webSearchCalls = 0;
+    let duplicateSearchCalls = 0;
     let emptyStepRetries = 0;
     let repeatedStepText = false;
     let liveScanSucceeded = parts.some(
@@ -1047,6 +1048,23 @@ export async function runAgent(params: RunParams): Promise<RunOutcome> {
             /已到文件末尾/.test(toolResult.content)
           ) {
             completedAttachments.add(attachmentId);
+          }
+          if (
+            call.name === 'web_search' &&
+            /无新增结果|重复查询/.test(toolResult.summary || '')
+          ) {
+            // 重复查询不应消耗 3 次有效搜索预算；连续两次没有新结果时直接收口。
+            webSearchCalls = Math.max(0, webSearchCalls - 1);
+            duplicateSearchCalls += 1;
+            if (duplicateSearchCalls >= 2) {
+              searchBudgetExceeded = true;
+              forceBreak = true;
+              llmMessages.push({
+                role: 'user',
+                content:
+                  '连续两次搜索都没有新增 URL。停止搜索，直接基于已有结果生成最终回答，并明确说明搜索结果有限。',
+              });
+            }
           }
           if (!toolResult.isError && isLiveScan) liveScanSucceeded = true;
           if (!toolResult.isError && isDailyScan) dailyScanSucceeded = true;

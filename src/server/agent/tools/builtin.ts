@@ -3,7 +3,7 @@ import { fetchText } from '@/server/security/ssrf';
 import { stripHtml } from '@/server/rag/extract';
 import { evaluateExpression } from '@/server/agent/calculator';
 import { truncate } from '@/server/agent/validate';
-import type { RuntimeTool } from './types';
+import type { RuntimeTool, ToolContext } from './types';
 
 export type WebSearchResult = {
   title: string;
@@ -24,9 +24,62 @@ export function webSearchProvider(): 'tavily' | 'searxng' | 'bing-html' | 'duckd
 
 type SearchCacheEntry = { expiresAt: number; results: WebSearchResult[]; provider: string };
 const searchCache = new Map<string, SearchCacheEntry>();
+type SearchRunState = { seen: Set<string>; queries: Set<string>; expiresAt: number };
+const searchRuns = new Map<string, SearchRunState>();
+
+function searchRun(ctx?: ToolContext): SearchRunState {
+  const key = ctx?.messageId || ctx?.runId || ctx?.threadId || 'default';
+  const now = Date.now();
+  const existing = searchRuns.get(key);
+  if (existing && existing.expiresAt > now) return existing;
+  const state: SearchRunState = {
+    seen: new Set(),
+    queries: new Set(),
+    expiresAt: now + 30 * 60_000,
+  };
+  if (searchRuns.size > 50) {
+    const oldest = searchRuns.keys().next().value;
+    if (oldest) searchRuns.delete(oldest);
+  }
+  searchRuns.set(key, state);
+  return state;
+}
+
+export function normalizeSearchQuery(query: string): string {
+  return query
+    .toLowerCase()
+    .replace(/[，。,.!?！？:：;；"'“”‘’()（）\[\]【】]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function resultKey(result: WebSearchResult): string {
+  if (!result.url) return result.title.trim().toLowerCase();
+  try {
+    const url = new URL(result.url);
+    return `${url.hostname.replace(/^www\./, '')}${url.pathname.replace(/\/$/, '')}${url.search}`.toLowerCase();
+  } catch {
+    return result.url.toLowerCase();
+  }
+}
+
+export function takeNewSearchResults(
+  results: WebSearchResult[],
+  seen: Set<string>,
+): WebSearchResult[] {
+  const fresh: WebSearchResult[] = [];
+  for (const result of results) {
+    const key = resultKey(result);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    fresh.push(result);
+  }
+  return fresh;
+}
 
 export function clearWebSearchCache(): void {
   searchCache.clear();
+  searchRuns.clear();
 }
 
 function readCache(key: string): SearchCacheEntry | null {
@@ -233,7 +286,7 @@ export const webSearchTool: RuntimeTool = {
   name: 'web_search',
   title: '联网搜索',
   description:
-    '搜索公开互联网获取实时信息。无需 API Key 时使用自建 SearXNG 或 DuckDuckGo 公共页面；返回标题、链接与摘要。',
+    '搜索公开互联网获取实时信息。无需 API Key 时使用自建 SearXNG 或 Bing HTML 公共页面；返回标题、链接与摘要。本轮会按 URL 去重，重复查询不会重复计数。',
   readonly: true,
   parameters: {
     type: 'object',
@@ -243,17 +296,34 @@ export const webSearchTool: RuntimeTool = {
     },
     required: ['query'],
   },
-  async execute(args) {
+  async execute(args, ctx) {
     const query = String(args.query || '').trim();
     if (!query) return { content: '搜索关键词为空', isError: true };
     const limit = Math.min(Math.max(Number(args.max_results) || 5, 1), 8);
-    const cacheKey = `${webSearchProvider()}:${query.toLowerCase()}:${limit}`;
+    const normalized = normalizeSearchQuery(query);
+    const run = searchRun(ctx);
+    if (run.queries.has(normalized)) {
+      return {
+        content:
+          '该查询本轮已经执行过，没有新增搜索结果。请换一个不同角度（例如政策、技术路线、产品、融资、风险），不要重复同一查询。',
+        summary: '重复查询，无新增结果',
+      };
+    }
+    const cacheKey = `${webSearchProvider()}:${normalized}:${limit}`;
     const cached = readCache(cacheKey);
     if (cached) {
-      return {
-        content: searchBody(cached.results, cached.provider),
-        summary: `找到 ${cached.results.length} 条结果 · ${cached.provider}（缓存）`,
-      };
+      const fresh = takeNewSearchResults(cached.results, run.seen);
+      run.queries.add(normalized);
+      return fresh.length
+        ? {
+            content: searchBody(fresh, cached.provider),
+            summary: `新增 ${fresh.length} 条结果 · ${cached.provider}（缓存去重）`,
+          }
+        : {
+            content:
+              '该查询的结果都已出现在本轮前面的搜索中，没有新增信息。请换一个不同角度，不要重复获取同一批 URL。',
+            summary: '无新增结果（URL 重复）',
+          };
     }
     const errors: string[] = [];
     const providers: Array<{ name: string; run: () => Promise<WebSearchResult[]> }> = [
@@ -267,17 +337,25 @@ export const webSearchTool: RuntimeTool = {
         const results = await provider.run();
         if (!results.length) continue;
         writeCache(cacheKey, provider.name, results);
-        return {
-          content: searchBody(results, provider.name),
-          summary: `找到 ${results.length} 条结果 · ${provider.name}`,
-        };
+        const fresh = takeNewSearchResults(results, run.seen);
+        run.queries.add(normalized);
+        return fresh.length
+          ? {
+              content: searchBody(fresh, provider.name),
+              summary: `新增 ${fresh.length} 条结果 · ${provider.name}`,
+            }
+          : {
+              content:
+                '这次搜索返回的 URL 本轮都已经出现过，没有新增信息。请换一个不同角度，不要重复获取同一批结果。',
+              summary: '无新增结果（URL 重复）',
+            };
       } catch (error) {
         errors.push(`${provider.name}: ${(error as Error).message}`);
       }
     }
     return {
       content:
-        '联网搜索未获取。可配置 TAVILY_API_KEY 或 SEARXNG_URL；未配置时 DuckDuckGo 公共页面也可能被网络限制。不要重复调用 web_search，请基于已有数据和证据继续，并标注新闻/催化剂未获取。',
+        '联网搜索未获取。可配置 TAVILY_API_KEY 或 SEARXNG_URL；未配置时 Bing/DuckDuckGo 公共页面也可能受网络限制。不要连续重复调用 web_search，请基于已有数据和证据继续。',
       summary: errors.length ? `搜索未获取 (${errors[0]})` : '搜索未获取',
     };
   },

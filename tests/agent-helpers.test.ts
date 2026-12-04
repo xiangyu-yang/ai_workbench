@@ -10,7 +10,7 @@ import type { RuntimeTool } from '@/server/agent/tools/types';
 import type { MessagePart, ToolPart } from '@/server/db/schema';
 import { buildSkillPackageTools, normalizeScriptArgs } from '@/server/agent/tools/skill-package';
 import { filterRelevantSkillPackages } from '@/server/agent/tools';
-import { parseBingHtmlResults, parseDuckDuckGoResults } from '@/server/agent/tools/builtin';
+import { parseBingHtmlResults, parseDuckDuckGoResults, takeNewSearchResults } from '@/server/agent/tools/builtin';
 import { buildStockArtifact, emptyReplyText } from '@/server/agent/loop/report';
 import { applyToolResult } from '@/server/agent/loop/tool-runner';
 
@@ -137,6 +137,26 @@ describe('agent loop helpers', () => {
     ]);
     expect(filterRelevantSkillPackages(packages, '分析小米集团-W 今天的走势', false)).toHaveLength(2);
     expect(filterRelevantSkillPackages(packages, '深入研究 AGI', true)).toHaveLength(2);
+  });
+
+  it('filters duplicate URLs across searches', () => {
+    const seen = new Set<string>();
+    const first = takeNewSearchResults(
+      [
+        { title: 'A', url: 'https://example.com/a', content: '' },
+        { title: 'B', url: 'https://example.com/b', content: '' },
+      ],
+      seen,
+    );
+    const second = takeNewSearchResults(
+      [
+        { title: 'A2', url: 'https://example.com/a', content: '' },
+        { title: 'C', url: 'https://example.com/c', content: '' },
+      ],
+      seen,
+    );
+    expect(first).toHaveLength(2);
+    expect(second.map((item) => item.title)).toEqual(['C']);
   });
 
   it('builds an assistant message with tool calls', () => {
