@@ -9,6 +9,7 @@ import {
 import type { RuntimeTool } from '@/server/agent/tools/types';
 import type { MessagePart, ToolPart } from '@/server/db/schema';
 import { buildSkillPackageTools, normalizeScriptArgs } from '@/server/agent/tools/skill-package';
+import { filterRelevantSkillPackages } from '@/server/agent/tools';
 import { parseBingHtmlResults, parseDuckDuckGoResults } from '@/server/agent/tools/builtin';
 import { buildStockArtifact, emptyReplyText } from '@/server/agent/loop/report';
 import { applyToolResult } from '@/server/agent/loop/tool-runner';
@@ -124,6 +125,18 @@ describe('agent loop helpers', () => {
     expect(results[0].title).toBe('智谱新闻');
     expect(results[0].url).toBe('https://example.com/a');
     expect(results[0].content).toContain('公司公告');
+  });
+
+  it('does not load equity skills for non-equity research questions', () => {
+    const packages = [
+      { id: 'stock', name: '股票深度分析与预测' },
+      { id: 'meeting', name: '会议纪要与行动项' },
+    ] as never;
+    expect(filterRelevantSkillPackages(packages, '深入研究 AGI 的发展进程', false)).toEqual([
+      packages[1],
+    ]);
+    expect(filterRelevantSkillPackages(packages, '分析小米集团-W 今天的走势', false)).toHaveLength(2);
+    expect(filterRelevantSkillPackages(packages, '深入研究 AGI', true)).toHaveLength(2);
   });
 
   it('builds an assistant message with tool calls', () => {

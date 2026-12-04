@@ -67,6 +67,26 @@ function dedupe(tools: RuntimeTool[]): RuntimeTool[] {
   return tools;
 }
 
+const EQUITY_QUERY =
+  /(股票|个股|港股|美股|A股|沪深|创业板|科创板|纳斯达克|纽交所|股价|行情|走势|估值|财报|财务|营收|净利|毛利|ROE|PE|PB|资金流|主力|散户|K线|支撑|阻力|买入|卖出|加仓|减仓|持仓|建仓|目标价|市值|市盈率|涨|跌|回调|抄底|追高|怎么样|值得|\d{5,6}(?:\.(?:HK|SH|SZ|BJ))?)/i;
+
+function isEquityPackage(pkg: SkillPackageRuntime): boolean {
+  return pkg.name.includes('股票深度分析') || pkg.name.includes('每日股价趋势');
+}
+
+/**
+ * 通用助手绑定了股票技能，但 AGI/行业研究类问题不应把股票研究包
+ * 注入上下文；只有出现股票、行情、估值等意图时才保留股票技能。
+ */
+export function filterRelevantSkillPackages(
+  packages: SkillPackageRuntime[],
+  query: string,
+  manual: boolean,
+): SkillPackageRuntime[] {
+  if (manual || EQUITY_QUERY.test(query || '')) return packages;
+  return packages.filter((pkg) => !isEquityPackage(pkg));
+}
+
 function selectFullSkillNames(packages: SkillPackageRuntime[], query: string): Set<string> {
   if (packages.length <= 2) return new Set(packages.map((pkg) => pkg.name));
   const text = (query || '').toLowerCase();
@@ -196,19 +216,26 @@ export async function buildToolset(params: {
           });
         }
       }
-      const askFull = selectFullSkillNames(askPackages, params.query || '');
-      for (const skill of askSkills) {
+      const relevantAskPackages = filterRelevantSkillPackages(
+        askPackages,
+        params.query || '',
+        manualSelection,
+      );
+      const relevantAskIds = new Set(relevantAskPackages.map((pkg) => pkg.id));
+      const relevantAskSkills = askSkills.filter((skill) => relevantAskIds.has(skill.id));
+      const askFull = selectFullSkillNames(relevantAskPackages, params.query || '');
+      for (const skill of relevantAskSkills) {
         skill.full = askFull.has(skill.name);
       }
-      for (const pkg of askPackages) {
+      for (const pkg of relevantAskPackages) {
         instructions.push(skillPromptBlock(pkg, askFull.has(pkg.name)));
       }
-      readonlyTools.push(...buildSkillPackageTools(askPackages, { allowScripts: false }));
+      readonlyTools.push(...buildSkillPackageTools(relevantAskPackages, { allowScripts: false }));
       return {
         tools: dedupe([...readonlyTools]),
         instructions,
         hasDelegate: false,
-        skills: [...new Map(askSkills.map((skill) => [skill.id, skill])).values()],
+        skills: [...new Map(relevantAskSkills.map((skill) => [skill.id, skill])).values()],
       };
     }
     return { tools: dedupe([...readonlyTools]), instructions, hasDelegate: false, skills: [] };
@@ -310,16 +337,25 @@ export async function buildToolset(params: {
       skillIndex += 1;
     }
 
-    const fullSkills = selectFullSkillNames(skillPackages, params.query || '');
+    const relevantPackages = filterRelevantSkillPackages(
+      skillPackages,
+      params.query || '',
+      manualSelection,
+    );
+    const relevantIds = new Set(relevantPackages.map((pkg) => pkg.id));
+    const fullSkills = selectFullSkillNames(relevantPackages, params.query || '');
     for (const skill of loadedSkills) {
-      skill.full = fullSkills.has(skill.name);
+      skill.full = relevantIds.has(skill.id) && fullSkills.has(skill.name);
     }
-    for (const pkg of skillPackages) {
+    for (let index = loadedSkills.length - 1; index >= 0; index -= 1) {
+      if (!relevantIds.has(loadedSkills[index].id)) loadedSkills.splice(index, 1);
+    }
+    for (const pkg of relevantPackages) {
       instructions.push(skillPromptBlock(pkg, fullSkills.has(pkg.name)));
     }
 
     tools.push(
-      ...buildSkillPackageTools(skillPackages, {
+      ...buildSkillPackageTools(relevantPackages, {
         allowScripts: env.SKILL_ALLOW_SCRIPTS,
       }),
     );
