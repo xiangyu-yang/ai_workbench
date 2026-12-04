@@ -20,6 +20,19 @@ function attachmentsOf(parts: MessagePart[]): Extract<MessagePart, { type: 'atta
   );
 }
 
+
+/** 长附件不能只截前 20k，会议行动项常在末尾；保留头尾并显式标注省略。 */
+export function compactAttachmentText(text: string, maxChars = 20_000): string {
+  if (text.length <= maxChars) return text;
+  const head = Math.floor(maxChars * 0.55);
+  const tail = maxChars - head;
+  return `${text.slice(0, head)}
+
+[...附件中间省略约 ${text.length - maxChars} 字符；如需完整内容请分段上传或提供文件...]
+
+${text.slice(-tail)}`;
+}
+
 async function loadAttachmentContent(
   orgId: string,
   attachmentIds: string[],
@@ -40,7 +53,7 @@ async function loadAttachmentContent(
         // 不能直接对 DOCX/PDF 做 UTF-8 解码：DOCX 是 ZIP 容器，
         // 直接解码会得到大量乱码，模型会误判为文件损坏。
         const text = await extractText({ buffer, mime: row.mime, name: row.name });
-        out.set(row.id, text.slice(0, 20_000));
+        out.set(row.id, compactAttachmentText(text));
       }
     } catch {
       /* ignore missing file */

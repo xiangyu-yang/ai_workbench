@@ -1,6 +1,7 @@
 import JSZip from 'jszip';
 import { describe, expect, it } from 'vitest';
 import { extractText } from '@/server/rag/extract';
+import { compactAttachmentText } from '@/server/agent/history';
 
 async function makeDocx(text: string): Promise<Buffer> {
   const zip = new JSZip();
@@ -30,6 +31,15 @@ describe('attachment text extraction', () => {
     expect(text).toContain('会议纪要');
     expect(text).toContain('负责人');
     expect(text).not.toContain('PK');
+  });
+
+  it('keeps both head and tail when an attachment exceeds the inline budget', () => {
+    const text = 'HEAD-' + '中'.repeat(30_000) + '-TAIL';
+    const compacted = compactAttachmentText(text, 2_000);
+    expect(compacted.startsWith('HEAD-')).toBe(true);
+    expect(compacted.endsWith('-TAIL')).toBe(true);
+    expect(compacted).toContain('附件中间省略');
+    expect(compacted.length).toBeLessThanOrEqual(2_200);
   });
 
   it('still extracts plain text files', async () => {
