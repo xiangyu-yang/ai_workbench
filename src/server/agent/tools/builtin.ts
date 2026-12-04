@@ -15,10 +15,10 @@ export function webSearchConfigured(): boolean {
   return Boolean(env.TAVILY_API_KEY || env.SEARXNG_URL || env.WEB_SEARCH_FALLBACK);
 }
 
-export function webSearchProvider(): 'tavily' | 'searxng' | 'duckduckgo' | 'none' {
+export function webSearchProvider(): 'tavily' | 'searxng' | 'bing-html' | 'duckduckgo' | 'none' {
   if (env.TAVILY_API_KEY) return 'tavily';
   if (env.SEARXNG_URL) return 'searxng';
-  if (env.WEB_SEARCH_FALLBACK) return 'duckduckgo';
+  if (env.WEB_SEARCH_FALLBACK) return 'bing-html';
   return 'none';
 }
 
@@ -108,6 +108,54 @@ export function parseDuckDuckGoResults(html: string, limit = 5): WebSearchResult
     });
   }
   return results;
+}
+
+export function parseBingHtmlResults(html: string, limit = 5): WebSearchResult[] {
+  const results: WebSearchResult[] = [];
+  for (const match of html.matchAll(/<li[^>]*class=["'][^"']*\bb_algo\b[^"']*["'][^>]*>([\s\S]*?)<\/li>/gi)) {
+    const block = match[1] || '';
+    const anchor = block.match(/<h2[^>]*>[\s\S]*?<a[^>]+href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/i);
+    if (!anchor) continue;
+    const title = resultText(anchor[2] || '');
+    if (!title) continue;
+    const snippet = block.match(/<p[^>]*>([\s\S]*?)<\/p>/i);
+    results.push({
+      title,
+      url: decodeHtml(anchor[1]),
+      content: snippet ? resultText(snippet[1]) : '',
+    });
+    if (results.length >= limit) break;
+  }
+  return results;
+}
+
+async function bingHtmlSearch(query: string, limit: number): Promise<WebSearchResult[]> {
+  if (!env.WEB_SEARCH_FALLBACK) return [];
+  let lastError: Error | null = null;
+  // Bing 的公共结果页偶尔返回挑战页；用相同查询重试一次通常可恢复。
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const url =
+      'https://www.bing.com/search?setlang=zh-hans&cc=cn&q=' +
+      encodeURIComponent(query) +
+      (attempt ? '&form=QBRE' : '');
+    try {
+      const response = await fetch(url, {
+        headers: {
+          'user-agent':
+            'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/124 Safari/537.36',
+          accept: 'text/html',
+        },
+        signal: AbortSignal.timeout(12_000),
+      });
+      if (!response.ok) throw new Error(`Bing HTML ${response.status}`);
+      const results = parseBingHtmlResults(await response.text(), limit);
+      if (results.length) return results;
+      lastError = new Error('Bing HTML 没有返回可解析结果');
+    } catch (error) {
+      lastError = error as Error;
+    }
+  }
+  throw lastError || new Error('Bing HTML 搜索失败');
 }
 
 async function tavilySearch(query: string, limit: number): Promise<WebSearchResult[]> {
@@ -211,6 +259,7 @@ export const webSearchTool: RuntimeTool = {
     const providers: Array<{ name: string; run: () => Promise<WebSearchResult[]> }> = [
       { name: 'tavily', run: () => tavilySearch(query, limit) },
       { name: 'searxng', run: () => searxngSearch(query, limit) },
+      { name: 'bing-html', run: () => bingHtmlSearch(query, limit) },
       { name: 'duckduckgo', run: () => duckDuckGoSearch(query, limit) },
     ];
     for (const provider of providers) {

@@ -9,7 +9,7 @@ import {
 import type { RuntimeTool } from '@/server/agent/tools/types';
 import type { MessagePart, ToolPart } from '@/server/db/schema';
 import { buildSkillPackageTools, normalizeScriptArgs } from '@/server/agent/tools/skill-package';
-import { parseDuckDuckGoResults } from '@/server/agent/tools/builtin';
+import { parseBingHtmlResults, parseDuckDuckGoResults } from '@/server/agent/tools/builtin';
 import { buildStockArtifact, emptyReplyText } from '@/server/agent/loop/report';
 import { applyToolResult } from '@/server/agent/loop/tool-runner';
 
@@ -115,6 +115,15 @@ describe('agent loop helpers', () => {
     expect(results[0].title).toBe('智谱 & 新闻');
     expect(results[0].url).toBe('https://example.com/news');
     expect(results[0].content).toContain('摘要');
+  });
+
+  it('parses Bing HTML results', () => {
+    const html = `<li class="b_algo"><h2><a href="https://example.com/a">智谱新闻</a></h2><p>公司公告摘要</p></li>`;
+    const results = parseBingHtmlResults(html, 3);
+    expect(results).toHaveLength(1);
+    expect(results[0].title).toBe('智谱新闻');
+    expect(results[0].url).toBe('https://example.com/a');
+    expect(results[0].content).toContain('公司公告');
   });
 
   it('builds an assistant message with tool calls', () => {
