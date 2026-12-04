@@ -652,6 +652,20 @@ export async function runAgent(params: RunParams): Promise<RunOutcome> {
         String((part.args as Record<string, unknown> | undefined)?.script || '') ===
           'scripts/daily_trend_scan.py',
     );
+    const completedAttachments = new Set(
+      parts
+        .filter(
+          (part): part is ToolPart =>
+            part.type === 'tool' &&
+            part.name === 'attachment_read' &&
+            part.status === 'ok' &&
+            /已到文件末尾/.test(part.output || '') &&
+            Boolean(String((part.args as Record<string, unknown> | undefined)?.attachment_id || '')),
+        )
+        .map((part) =>
+          String((part.args as Record<string, unknown> | undefined)?.attachment_id || ''),
+        ),
+    );
     const skillReadPaths = new Set(
       parts
         .filter(
@@ -869,6 +883,28 @@ export async function runAgent(params: RunParams): Promise<RunOutcome> {
             call.name === 'run_skill_script' &&
             String((call.args as Record<string, unknown> | undefined)?.script || '') ===
               'scripts/daily_trend_scan.py';
+          const isAttachmentRead = call.name === 'attachment_read';
+          const attachmentId = String(
+            (call.args as Record<string, unknown> | undefined)?.attachment_id || '',
+          );
+          if (isAttachmentRead && attachmentId && completedAttachments.has(attachmentId)) {
+            part.status = 'ok';
+            part.summary = '附件已读完，跳过重复读取';
+            part.output = '该附件全文已经读取完毕，请不要再从头读取；立即基于已读内容生成结果。';
+            loopGuard = true;
+            send({
+              type: 'tool_result',
+              id: call.id,
+              name: call.name,
+              status: 'ok',
+              summary: '附件已读完，跳过重复读取',
+            });
+            llmMessages.push({
+              role: 'user',
+              content: '该附件已读到文件末尾。不要重复读取，请立即基于已读全文生成会议纪要或结论。',
+            });
+            continue;
+          }
           const isSkillRead = call.name === 'skill_read_file' || call.name === 'read_skill_file';
           const isMemoryCall = ['evidence_search', 'evidence_read', 'history_search'].includes(call.name);
           if (isMemoryCall) {
@@ -977,6 +1013,14 @@ export async function runAgent(params: RunParams): Promise<RunOutcome> {
           const started = Date.now();
           send({ type: 'tool_result', id: call.id, name: call.name, status: 'ok', summary: '执行中…' });
           const toolResult = await executeTool(call, tool);
+          if (
+            !toolResult.isError &&
+            isAttachmentRead &&
+            attachmentId &&
+            /已到文件末尾/.test(toolResult.content)
+          ) {
+            completedAttachments.add(attachmentId);
+          }
           if (!toolResult.isError && isLiveScan) liveScanSucceeded = true;
           if (!toolResult.isError && isDailyScan) dailyScanSucceeded = true;
           if (!toolResult.isError && isSkillRead) skillReadPaths.add(skillReadPath);
