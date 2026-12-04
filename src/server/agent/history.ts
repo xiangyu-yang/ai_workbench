@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { getDb } from '@/server/db/client';
 import { getObject } from '@/server/storage';
+import { extractText } from '@/server/rag/extract';
 import { attachments, messages, type MessagePart } from '@/server/db/schema';
 import type { LlmMessage, UserContentPart } from '@/server/llm/types';
 
@@ -35,8 +36,11 @@ async function loadAttachmentContent(
       const buffer = await getObject(row.path);
       if (row.kind === 'image') {
         out.set(row.id, `data:${row.mime};base64,${buffer.toString('base64')}`);
-      } else if (buffer.byteLength < 200_000) {
-        out.set(row.id, buffer.toString('utf8').slice(0, 20_000));
+      } else {
+        // 不能直接对 DOCX/PDF 做 UTF-8 解码：DOCX 是 ZIP 容器，
+        // 直接解码会得到大量乱码，模型会误判为文件损坏。
+        const text = await extractText({ buffer, mime: row.mime, name: row.name });
+        out.set(row.id, text.slice(0, 20_000));
       }
     } catch {
       /* ignore missing file */
