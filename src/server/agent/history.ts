@@ -6,6 +6,7 @@ import { attachments, messages, type MessagePart } from '@/server/db/schema';
 import type { LlmMessage, UserContentPart } from '@/server/llm/types';
 
 const MAX_TOTAL_CHARS = 24_000;
+export const INLINE_ATTACHMENT_CHARS = 12_000;
 
 export function textOfParts(parts: MessagePart[]): string {
   return parts
@@ -33,11 +34,18 @@ export function compactAttachmentText(text: string, maxChars = 20_000): string {
 ${text.slice(-tail)}`;
 }
 
+export type LoadedAttachment = {
+  text: string;
+  dataUrl?: string;
+  chars: number;
+  long: boolean;
+};
+
 async function loadAttachmentContent(
   orgId: string,
   attachmentIds: string[],
-): Promise<Map<string, string>> {
-  const out = new Map<string, string>();
+): Promise<Map<string, LoadedAttachment>> {
+  const out = new Map<string, LoadedAttachment>();
   if (!attachmentIds.length) return out;
   const db = await getDb();
   const rows = await db
@@ -48,12 +56,20 @@ async function loadAttachmentContent(
     try {
       const buffer = await getObject(row.path);
       if (row.kind === 'image') {
-        out.set(row.id, `data:${row.mime};base64,${buffer.toString('base64')}`);
+        out.set(row.id, {
+          text: '',
+          dataUrl: `data:${row.mime};base64,${buffer.toString('base64')}`,
+          chars: 0,
+          long: false,
+        });
       } else {
-        // 不能直接对 DOCX/PDF 做 UTF-8 解码：DOCX 是 ZIP 容器，
-        // 直接解码会得到大量乱码，模型会误判为文件损坏。
+        // DOCX 是 ZIP 容器，不能按 UTF-8 解码；统一交给 extractText。
         const text = await extractText({ buffer, mime: row.mime, name: row.name });
-        out.set(row.id, compactAttachmentText(text));
+        out.set(row.id, {
+          text,
+          chars: text.length,
+          long: text.length > INLINE_ATTACHMENT_CHARS,
+        });
       }
     } catch {
       /* ignore missing file */
@@ -93,19 +109,21 @@ export async function buildHistory(params: {
       if (text.trim()) content.push({ type: 'text', text });
       for (const att of attachmentsOf(parts)) {
         if (att.kind === 'image' && imageBudget > 0) {
-          const dataUrl = attachmentContent.get(att.attachmentId);
-          if (dataUrl) {
-            content.push({ type: 'image', mime: att.mime, dataUrl });
+          const loaded = attachmentContent.get(att.attachmentId);
+          if (loaded?.dataUrl) {
+            content.push({ type: 'image', mime: att.mime, dataUrl: loaded.dataUrl });
             imageBudget -= 1;
           }
         } else if (att.kind === 'file') {
-          const fileText = attachmentContent.get(att.attachmentId);
-          content.push({
-            type: 'text',
-            text: fileText
-              ? `\n\n[附件：${att.name}]\n${fileText}`
-              : `\n\n[附件：${att.name}（${att.mime}，${att.size} 字节）]`,
-          });
+          const loaded = attachmentContent.get(att.attachmentId);
+          const note = loaded?.long
+            ? `\n\n[附件：${att.name}；ID=${att.attachmentId}；共 ${loaded.chars} 字符；内容较长，文本已完整解析]
+` +
+              '不要要求用户手工分段。请先调用 attachment_list 确认，然后用 attachment_read 每次读取 8000-12000 字符，直到读完；可用 attachment_search 查行动项/负责人/截止。'
+            : loaded
+              ? `\n\n[附件：${att.name}]\n${loaded.text}`
+              : `\n\n[附件：${att.name}（${att.mime}，${att.size} 字节，文本未获取）]`;
+          content.push({ type: 'text', text: note });
         }
       }
       const single = content.filter((c) => c.type === 'text').map((c) => (c as { text: string }).text).join('');

@@ -552,7 +552,7 @@ export async function runAgent(params: RunParams): Promise<RunOutcome> {
 
   llmMessages = [{ role: 'system', content: systemPrompt }, ...llmMessages];
   const maxSteps = Math.min(
-    Math.max(mode === 'plan' ? 1 : mode === 'ask' ? 6 : expert?.maxSteps || 8, 1),
+    Math.max(mode === 'plan' ? 1 : mode === 'ask' ? 8 : expert?.maxSteps || 8, 1),
     24,
   );
   const toolDefs = toolset.tools
@@ -580,7 +580,11 @@ export async function runAgent(params: RunParams): Promise<RunOutcome> {
             ? 2_500
             : message.name === 'web_search'
               ? 3_000
-              : 2_500;
+              : message.name === 'attachment_read'
+                ? 12_000
+                : message.name === 'attachment_search'
+                  ? 8_000
+                  : 2_500;
       return { ...message, content: truncate(message.content, cap) };
     });
     let used = (system ? sizeOf(system) : 0) + tail.reduce((sum, message) => sum + sizeOf(message), 0);

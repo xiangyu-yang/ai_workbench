@@ -18,6 +18,7 @@ import { memoryTools } from './memory';
 import { knowledgeSearchTool } from './knowledge';
 import { createTaskTool, completeTaskTool, updatePlanTool, updateStepTool } from './task';
 import { buildSkillTools } from './skill';
+import { buildAttachmentTools } from './attachments';
 import { httpRequestTool } from './http';
 import { workspaceListTool, workspaceReadTool, workspaceWriteTool } from './workspace';
 import type { RuntimeTool } from './types';
@@ -156,7 +157,7 @@ export async function buildToolset(params: {
 
   if (mode === 'plan') return { tools, instructions, hasDelegate: false, skills: [] };
 
-  const readonlyTools: RuntimeTool[] = [readUrlTool, calculatorTool, ...memoryTools];
+  const readonlyTools: RuntimeTool[] = [readUrlTool, calculatorTool, ...memoryTools, ...buildAttachmentTools()];
   if (kbIds.length) readonlyTools.unshift(knowledgeSearchTool);
   if (webSearchConfigured()) readonlyTools.push(webSearchTool);
 

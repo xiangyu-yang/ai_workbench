@@ -1,12 +1,15 @@
 ---
 name: meeting-actions
 description: 把会议转写/笔记整理为决策、行动项、待定问题与跟进邮件，行动项包含负责人、截止时间与验收标准。
-version: 1.0.0
 license: internal
 allowed-tools:
   - workspace_write
   - run_skill_script
+  - attachment_list
+  - attachment_read
+  - attachment_search
 metadata:
+  version: '1.1.0'
   display-name: 会议纪要与行动项
   category: 效率
   icon: users
@@ -23,6 +26,18 @@ metadata:
 - “写一封会后跟进邮件”
 
 ## 工作流
+
+## 长转写 / 长文档
+
+附件超过约 12,000 字符时，不要要求用户手工分段，也不要只读开头或结尾：
+
+1. 调用 `attachment_list` 获取附件 ID 与字符数。
+2. 用 `attachment_read` 从 `offset=0` 开始，每次读取 8,000-12,000 字符，直到返回“已到文件末尾”。
+3. 每段先记录：议题、结论、争议、行动项、负责人、截止时间、待定问题；不要边读边输出全文。
+4. 用 `attachment_search` 检索“决定/行动项/负责人/截止/下周/后续”等词，补漏。
+5. 全部读完后按标准会议纪要结构合并、去重；无法确认的负责人或日期写“待确认”，禁止编造。
+
+
 
 1. **识别会议类型**：决策会、周会、客户会、复盘会、评审会；不同类型输出重点不同。
 2. **区分信息层级**：事实/讨论 → 决策 → 行动项 → 待定问题。不要把讨论中的想法写成已决定。
