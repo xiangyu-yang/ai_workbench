@@ -619,6 +619,7 @@ export async function runAgent(params: RunParams): Promise<RunOutcome> {
   let cancelled = false;
   let errorMessage = '';
   let lastFinishReason = '';
+  let searchBudgetExceeded = false;
 
   try {
     const stableValue = (value: unknown): string => {
@@ -634,6 +635,7 @@ export async function runAgent(params: RunParams): Promise<RunOutcome> {
     let consecutiveToolErrors = 0;
     let memoryToolCalls = 0;
     let memoryToolMisses = 0;
+    let webSearchCalls = 0;
     let emptyStepRetries = 0;
     let repeatedStepText = false;
     let liveScanSucceeded = parts.some(
@@ -905,6 +907,31 @@ export async function runAgent(params: RunParams): Promise<RunOutcome> {
             });
             continue;
           }
+          if (call.name === 'web_search') {
+            webSearchCalls += 1;
+            if (webSearchCalls > 3) {
+              part.status = 'ok';
+              part.summary = '搜索预算已用完';
+              part.output =
+                '本轮联网搜索已达到 3 次上限。停止继续搜索，基于已返回的结果直接给出最终回答；如果证据不足，明确说明缺口。';
+              loopGuard = true;
+              searchBudgetExceeded = true;
+              forceBreak = true;
+              send({
+                type: 'tool_result',
+                id: call.id,
+                name: call.name,
+                status: 'ok',
+                summary: '搜索预算已用完',
+              });
+              llmMessages.push({
+                role: 'user',
+                content:
+                  '停止搜索。你已经获得足够的结果，请立即综合已返回的搜索结果给出最终回答，不要继续调用 web_search。',
+              });
+              continue;
+            }
+          }
           const isSkillRead = call.name === 'skill_read_file' || call.name === 'read_skill_file';
           const isMemoryCall = ['evidence_search', 'evidence_read', 'history_search'].includes(call.name);
           if (isMemoryCall) {
@@ -1115,11 +1142,17 @@ export async function runAgent(params: RunParams): Promise<RunOutcome> {
   }
 
   // 工具轮次用尽仍未产出正文时，强制一次“无工具收口”，避免只留下工具卡片或空回答。
+  const equityRun = toolset.skills.some(
+    (skill) => skill.name.includes('股票深度分析') || skill.name.includes('每日股价趋势'),
+  );
+  const progressOnlyForSearch =
+    searchBudgetExceeded && textOfParts(parts).trim().length < 1_200;
   if (
     !cancelled &&
     !errorMessage &&
-    steps >= maxSteps &&
-    !textOfParts(parts).trim() &&
+    !equityRun &&
+    (steps >= maxSteps || searchBudgetExceeded) &&
+    (!textOfParts(parts).trim() || progressOnlyForSearch) &&
     parts.some((p) => p.type === 'tool')
   ) {
     try {
