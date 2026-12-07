@@ -37,7 +37,8 @@ async function load(orgId: string, id: string) {
 
 export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
   try {
-    const auth = await requireApi('viewer');
+    // 专家的完整配置（system prompt、模型、工具策略）只有管理员可读；用户视角请用 /profile
+    const auth = await requireApi('admin');
     const { id } = await ctx.params;
     const expert = await load(auth.org.id, id);
     if (!canViewExpert(auth, expert)) throw new ApiError(403, '无权查看该专家');

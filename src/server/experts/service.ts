@@ -40,6 +40,9 @@ export const ExpertInput = z.object({
 export type ExpertInputType = z.infer<typeof ExpertInput>;
 
 export function assertExpertEditable(auth: AuthContext, expert: typeof experts.$inferSelect): void {
+  if (expert.source?.platform) {
+    throw new ApiError(403, `该专家由「${expert.source.platform}」发布，请在发布方修改后重新发布`, 'platform_managed');
+  }
   if (isAdmin(auth.role)) return;
   if (expert.createdBy === auth.user.id && expert.visibility !== 'public') return;
   throw new ApiError(403, '只有管理员或创建者可以修改该专家', 'forbidden');

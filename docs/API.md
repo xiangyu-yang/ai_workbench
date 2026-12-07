@@ -133,17 +133,24 @@ GET /api/tasks/{taskId}
 | POST | `/api/chat/resume` | 审批后恢复 |
 | PATCH | `/api/approvals/{id}` | 批准 / 拒绝 |
 | GET/PATCH/DELETE | `/api/threads[/{id}]` | 会话；GET 支持 `q`、`archived=0/1`、`limit=1..100` |
-| GET/POST | `/api/experts` | 专家 |
-| GET/PATCH/DELETE | `/api/experts/{id}` | 专家详情 |
-| GET/POST | `/api/skills` | 技能（标准技能包） |
-| GET/PATCH/DELETE | `/api/skills/{id}` | 技能详情 / 元数据 |
+| GET/POST | `/api/experts` | 专家（非管理员只返回用户视角字段） |
+| GET/PATCH/DELETE | `/api/experts/{id}` | 专家完整配置（仅管理员；中台发布的专家不可改，403 `platform_managed`） |
+| GET | `/api/experts/{id}/profile` | 专家档案（用户视角）：介绍、绑定的技能与连接器 |
+| GET/POST | `/api/skills` | 技能市场列表（用户视角：来源、安装状态、安装数） |
+| GET/PATCH/DELETE | `/api/skills/{id}` | 技能文件清单 / 版本（GET 仅管理员）；PATCH/DELETE（中台发布的技能 403） |
+| GET | `/api/skills/{id}/profile` | 技能档案（用户视角） |
+| POST/DELETE | `/api/skills/{id}/install` | 安装 / 卸载 |
+| POST | `/api/skills/upload-package` | 上传技能包（multipart `file`，zip ≤10MB，自动安装） |
+| GET | `/api/skills/{id}/export` | 导出 zip（上传者本人或管理员） |
 | PUT/DELETE | `/api/skills/{id}/files` | 读写 / 删除包内文件（JSON） |
 | GET | `/api/skills/{id}/files?path=` | 读取文件或下载资源 |
 | POST | `/api/skills/{id}/upload` | 上传 assets 资源（multipart） |
 | POST | `/api/skills/{id}/publish` | 校验并发布不可变版本 |
 | POST | `/api/skills/{id}/test` | 工具试跑 |
-| GET/POST | `/api/connectors` | MCP 连接器 |
-| POST | `/api/connectors/{id}/test` | 拉取工具清单 |
+| GET/POST | `/api/connectors` | MCP 连接器（非管理员只返回名称、状态、待填凭据字段；POST 仅管理员） |
+| POST | `/api/connectors/{id}/test` | 拉取工具清单（管理员） |
+| POST | `/api/connectors/{id}/connect` | 用户连接：body `{values: {字段键: 值}}`，凭据加密保存；填写完整后启用并同步工具 |
+| POST | `/api/connectors/{id}/disconnect` | 断开：清除用户凭据并停用 |
 | GET/POST | `/api/knowledge` | 知识库 |
 | POST | `/api/knowledge/{id}/documents` | 上传并入库（multipart） |
 | POST | `/api/knowledge/{id}/search` | 召回测试 |
@@ -232,3 +239,40 @@ POST /api/threads/{id}/stop
 2. 按 `delta` 追加文本/推理；
 3. 收到 `parts` 后用服务端快照覆盖；
 4. `done` 后按 `messageId` 拉取最终数据。
+
+## 6. 能力发布 API（供 AI 中台调用；API Key）
+
+AI 中台「能力工坊」把技能 / 专家 / 连接器发布到工作台。按 `ref` 幂等：首次创建，再次发布替换内容并新增版本快照。发布进来的资产带 `source` 标记，在工作台内只读。完整数据关系见中台 `docs/architecture/03-与Cuter工作台整合.md`。
+
+`ref` 建议格式 `ai-platform:{skill|expert|connector}:{租户}:{标识}`。错误码：422 校验失败（含具体原因）、403 Key 权限不足、401 Key 无效。
+
+### 6.1 发布与撤回（write）
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| PUT | `/api/v1/catalog/skills/{ref}` | 发布技能。body：`name, description(≤1024), category, icon, version, requiresExecution, preinstalled, type(instruction\|http, 默认 instruction), slug, tools[], frontmatter, instructions, files[{path, content, encoding}]`。必须含 `SKILL.md` 且符合 Agent Skills 开放标准（见下）；路径限 `references/ scripts/ assets/`（允许嵌套）；单文件 2MB、包 10MB |
+| PUT | `/api/v1/catalog/experts/{ref}` | 发布专家。body：`name, description, icon, accent, category, systemPrompt, modelId, temperature, maxSteps, toolPolicy, defaultMode, visibility, skillRefs[], connectorRefs[]`；技能按 ref 解析并钉住到当前版本 |
+| PUT | `/api/v1/catalog/connectors/{ref}` | 发布 MCP 连接器。body：`name, description, transport(http\|sse\|stdio), url, command, args[], headers{}, env{}, userFields[{key, label, target(header\|env), name, secret, required, placeholder}]`。**不要传 null**（如 stdio 不要带 `url`）；需要用户凭据时发布后 `enabled=false`，用户连接后启用 |
+| DELETE | `/api/v1/catalog/{type}/{ref}` | 撤回（级联绑定） |
+
+**HTTP 工具型技能**（中台「HTTP 工具」连接器落到这里）：`type: "http"`、`slug`（标准 name，小写字母 / 数字 / 连字符）、`tools: [{ name, description, parameters, request: { method, url, headers?, body? }, timeoutMs? }]`。工作台按标准补一个 `SKILL.md`（`name = slug`，显示名放 `metadata.display-name`），工具定义进 `manifest.tools`。
+
+**SKILL.md 校验（开放标准）**：顶层只允许 `name / description / license / compatibility / metadata / allowed-tools`；`name` 为 `^[a-z0-9]+(-[a-z0-9]+)*$`、≤ 64；`description` 必填 ≤ 1024；`compatibility` ≤ 500；`metadata` 为 `string → string`（键 `^[a-z][a-z0-9_-]{0,63}$`、值 ≤ 500）。`version` 等自定义信息放 `metadata`。
+
+### 6.2 同步与迁移（read）
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/v1/catalog/manifest` | 来自中台的资产清单与用量：`items[{type, ref, id, name, version, status, installs, usageCount, updatedAt}]` |
+| GET | `/api/v1/catalog/inventory` | **全部**技能 / 专家 / 连接器（含非外部发布的），带 `ref`、`sourcePlatform`、`standardName`、`preinstalled`、`installs`、`userUploaded`。供发布方做迁移预览 |
+| GET | `/api/v1/catalog/assets/skills/{id}/export` | 导出标准 zip（目录名 = name）；响应头 `x-skill-name` |
+| GET | `/api/v1/catalog/assets/experts/{id}` | 专家完整配置：人格、模型、策略、绑定的技能 / 连接器 / 知识库 |
+| GET | `/api/v1/catalog/assets/connectors/{id}` | 连接器定义（不含任何密钥值） |
+
+### 6.3 关联（write）
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | `/api/v1/catalog/link` | body `{ type, id, ref, publisher? }`。给工作台里已存在的资产打 `source` 标记，内容与绑定不动；之后的发布按 ref 原地更新。同一平台内允许重新关联，其它平台的发布不可覆盖（409） |
+
+> 读取类接口放在 `/assets/` 前缀下：`/catalog/experts/{id}` 这样的静态路径会抢占 `/catalog/[type]/[ref]` 的 PUT / DELETE。

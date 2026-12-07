@@ -135,6 +135,7 @@ async function createSkill(orgId: string, userId: string, def: SkillDefinition):
     manifest,
     status: 'published',
     visibility: 'public',
+    preinstalled: true,
     version: 1,
     createdBy: userId,
   });
@@ -168,6 +169,7 @@ async function updateSkill(orgId: string, userId: string, skillId: string, def: 
       manifest,
       status: 'published',
       visibility: 'public',
+      preinstalled: true,
       version: nextVersion,
       updatedAt: new Date(),
     })

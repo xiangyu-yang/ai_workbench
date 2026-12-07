@@ -4,6 +4,7 @@ import { getDb } from '@/server/db/client';
 import { connectors } from '@/server/db/schema';
 import { newId } from '@/server/ids';
 import { encryptSecret } from '@/server/security/crypto';
+import { isAdmin } from '@/server/auth/rbac';
 import { env } from '@/server/env';
 import { audit } from '@/server/audit';
 import {
@@ -46,23 +47,50 @@ export async function GET() {
       .from(connectors)
       .where(eq(connectors.orgId, auth.org.id))
       .orderBy(asc(connectors.createdAt));
+    const admin = isAdmin(auth.role);
     return json({
       connectors: rows.map((row) => ({
-        id: row.id,
-        name: row.name,
-        description: row.description,
-        transport: row.transport,
-        command: row.command,
-        args: row.args,
-        url: row.url,
-        enabled: row.enabled,
-        status: row.status,
-        lastError: row.lastError,
-        lastCheckedAt: row.lastCheckedAt,
-        toolCount: row.toolCount,
-        envKeys: Object.keys(row.envEnc || {}),
-        headerKeys: Object.keys(row.headersEnc || {}),
-        createdAt: row.createdAt,
+        ...(admin
+          ? {
+              id: row.id,
+              name: row.name,
+              description: row.description,
+              transport: row.transport,
+              command: row.command,
+              args: row.args,
+              url: row.url,
+              enabled: row.enabled,
+              status: row.status,
+              lastError: row.lastError,
+              lastCheckedAt: row.lastCheckedAt,
+              toolCount: row.toolCount,
+              envKeys: Object.keys(row.envEnc || {}),
+              headerKeys: Object.keys(row.headersEnc || {}),
+              userFields: row.userFields,
+              source: row.source,
+              createdAt: row.createdAt,
+            }
+          : {
+              // 用户视角：只需知道「是什么、是否已连接、要我填什么」，不暴露传输方式 / 命令 / 地址
+              id: row.id,
+              name: row.name,
+              description: row.description,
+              enabled: row.enabled,
+              status: row.status,
+              lastError: row.lastError,
+              toolCount: row.toolCount,
+              userFields: (row.userFields || []).map((field) => ({
+                key: field.key,
+                label: field.label,
+                secret: field.secret,
+                required: field.required,
+                placeholder: field.placeholder || '',
+                // 已填写的字段只回显是否已填，不回显值
+                filled: (field.target === 'env' ? !!row.envEnc?.[field.name] : !!row.headersEnc?.[field.name]),
+              })),
+              source: row.source,
+              connected: row.enabled && (row.userFields || []).every((field) => (field.target === 'env' ? !!row.envEnc?.[field.name] : !!row.headersEnc?.[field.name])),
+            }),
       })),
     });
   } catch (err) {

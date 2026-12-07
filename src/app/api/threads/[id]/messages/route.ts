@@ -28,6 +28,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
           status: messages.status,
           model: messages.model,
           createdAt: messages.createdAt,
+          error: messages.error,
         })
         .from(messages)
         .where(eq(messages.threadId, id))

@@ -11,7 +11,7 @@ import {
   toPackageFile,
   validateSkillPackage,
 } from '@/server/skills/package';
-import { isAdmin } from '@/server/auth/rbac';
+import { assertSkillEditable } from '@/server/skills/profile';
 
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
   try {
@@ -26,9 +26,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       .limit(1);
     const skill = rows[0];
     if (!skill) throw new ApiError(404, '技能不存在');
-    if (!isAdmin(auth.role) && skill.createdBy !== auth.user.id) {
-      throw new ApiError(403, '只有管理员或创建者可以发布该技能');
-    }
+    assertSkillEditable(auth, skill);
     if (skill.type === 'http' && !skill.manifest.tools?.length) {
       throw new ApiError(422, '没有工具定义的 HTTP 技能无法发布');
     }

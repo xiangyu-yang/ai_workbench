@@ -71,10 +71,12 @@ npm run dev       # http://localhost:3100
 把复杂目标转后台任务：自动生成 3-7 步计划、逐步推进、实时进度、事件时间线、交付物、等待审批、取消 / 重试、标准 5 段 cron 定时执行。可把任一轮对话一键转任务。
 
 ### 专家
-人格 + 模型 + 技能 + 知识库 + 连接器 + 工具策略的组合，支持可见性、版本、调用统计与多专家委派（最多两级）。
+用户视角的「数字同事」：在专家画廊找到合适的，一键 **召唤** 进入对话；专家绑定的技能自动加载，无需安装。专家的人格、模型、工具策略、技能与连接器绑定由 **AI 中台「能力工坊」** 配置并发布，工作台内不展示也不可编辑（详情页只显示介绍、绑定的技能与连接器）。运行时仍是人格 + 模型 + 技能 + 知识库 + 连接器 + 工具策略的组合，支持多专家委派（最多两级）与调用统计。
 
 ### 技能（标准技能包）
-- **标准结构**：`skills/` 下以真实目录保存 `SKILL.md`（YAML frontmatter + 方法正文）、`references/`、`scripts/`、`assets/`；`name` 使用标准 ASCII slug，中文界面名放在 `metadata.display-name`。界面支持在线文件树编辑与资源上传。内置包由 `npm run db:seed-skills` 写入数据库发布快照，运行时不直接读磁盘。
+- **用户视角 = 技能市场**：浏览 → **安装** → 在对话框底部「选择技能」里使用；也可以 **上传自己的技能包（zip）**。SKILL.md、references / scripts / assets、版本与校验等技术细节不出现在界面里，由 **AI 中台「能力工坊」** 维护并通过发布 API 推送到工作台（带「AI 中台」标识，工作台内只读）。
+- **严格遵循 Agent Skills 开放标准**：`SKILL.md` 顶层只允许 `name / description / license / compatibility / metadata / allowed-tools`；`name` 为小写字母 / 数字 / 连字符（≤64）且**必须等于目录名**；`description` ≤ 1024；`metadata` 为 `string → string`（显示名 `display-name`、分类、版本都放这里）。zip 根目录（或唯一子目录，目录名 = name）含 `SKILL.md`，可带 `references/`、`scripts/`、`assets/`（允许嵌套）。上传与发布都按此校验，不合规直接拒绝。内置包由 `npm run db:seed-skills` 写入数据库发布快照并标记为预装，运行时不直接读磁盘。
+- **可用性规则**：对话选择器只列出「已安装 / 预装 / 自己上传 / 当前专家绑定」的技能；中台发布的技能默认需要用户安装，发布时可指定「全员预装」。
 - **内置 10 个完整技能包**（每个都含 references/scripts/assets）：周报生成器、数据分析与洞察、竞品研究、会议纪要与行动项、客服工单分级与回复、深度调研方法论、结构化写作规范、RFP 投标响应、股票深度分析与预测、每日股价趋势分析。
 - **Atlas 首席策略官**：预置股票专家，绑定股票深度分析、每日股价趋势、深度研究、数据分析四个技能；通用助手也绑定股票深度技能，股票问题会自动加载并切换到执行。覆盖 A/H/美股个股、指数、大盘、风格轮动、当日开盘/盘中趋势、估值与概率化情景。
 - 股票技能内置 `fetch_market_data.py`、`live_market_scan.py`、`screen_stocks.py`、`market_overview.py`、`fetch_fundamentals.py`：实时行情、量价诊断、A 股 8 期基本面、A/H/US 主力/散户资金流、龙头观察池筛选、A/H/US 指数温度计；不依赖付费行情 API。每日趋势技能另含 `daily_trend_scan.py`，输出盘前/盘中的缺口、枢轴、R1/R2/S1/S2、ATR、量比与条件式情景。
@@ -85,14 +87,14 @@ npm run dev       # http://localhost:3100
 - **PDF 导出**：打开 Markdown 交付物后点击 `PDF`，系统会把当前渲染结果克隆到独立打印文档，按 A4 排版并打开浏览器打印预览；选择“另存为 PDF”即可保存。支持表头重复、表格/代码块避免跨页、浅色主题，PDF 与阅读区版式一致。
 - **渐进式加载**：按用户问题匹配 1-3 个技能加载完整 SKILL.md，其余只注入目录；参考文件通过 `skill_read_file` 按需读取，最多读取 4 个不同文件，避免上下文膨胀。
 - **脚本执行**：`run_skill_script` 在隔离目录运行，支持 `inputPath` / `inputText`，自动复制脚本参数中引用的工作区文件；超时保护、强制人工审批，`SKILL_ALLOW_SCRIPTS=false` 可关闭。
-- **发布与版本**：发布时校验包结构并生成不可变快照，专家按版本绑定；HTTP 工具声明保留在 manifest 中。
-- **模板**：空白 / 研究分析 / 结构化写作 / 数据分析四类起始模板；`npm run db:seed-skills` 可幂等补齐内置库。
+- **发布与版本**：技能包校验后生成不可变快照，专家按版本绑定（专家发布即冻结）；中台每次发布为同一技能新增版本快照，用户的安装关系保留。HTTP 工具声明保留在 manifest 中。
+- **对外发布 API**：`PUT /api/v1/catalog/skills|experts|connectors/{ref}`（API Key，write）供 AI 中台幂等发布（技能支持 `type: http` 的 HTTP 工具型技能）；`GET /api/v1/catalog/manifest` 回传安装数、召唤次数与状态；`GET /inventory` + `/assets/*` + `POST /link` 供中台做存量迁移（把工作台已有的技能 / 专家 / 连接器导入中台并建立关联）。详见 `docs/API.md` 与 `docs/ARCHITECTURE.md` §6.4（两边数据存哪、怎么交互）。
 
 ### 应用中心
 统一纳管内部专家应用与外部 AI 工具：内部应用绑定专家，点击直接进入带应用标识的对话；外部应用登记 http(s) 地址后一键新开。支持分类、搜索、最近使用、启停与审计，是工作台的超级入口。默认应用包含 **Atlas 股票研究**、深度研究、文档工作室、数据分析、日常助手。
 
 ### 连接器（MCP）
-官方 MCP 协议：stdio / Streamable HTTP / SSE。管理员登记 → 测试连接 → 拉取工具清单 → 绑定专家。凭据加密、工具级审计、`MCP_ALLOW_STDIO=false` 可关闭本地进程。
+用户视角只做一件事：**连接**——填写发布方要求的凭据（如个人令牌，加密保存、不回显），即可在专家里使用；传输方式、命令、地址由 AI 中台维护并在发布时下发，用户界面不出现。管理员仍可在「高级管理」里登记本地连接器（stdio / Streamable HTTP / SSE：登记 → 测试 → 拉取工具清单 → 绑定专家），`MCP_ALLOW_STDIO=false` 可关闭本地进程。工具级审计。
 
 ### 知识库
 上传 PDF / DOCX / TXT / MD / CSV / JSON / HTML，自动解析、分块、嵌入。混合检索（向量余弦 + 词法覆盖），中文无需分词器；回答自动标注来源。支持召回测试与远程 Embedding。
@@ -153,6 +155,7 @@ tests/                    # 单元测试
 ```text
 Tavily（可选，有免费额度，需要 Key）
 SearXNG（推荐；自建，无需 Key）
+Bing HTML 公共页面（无需 Key，best effort，当前环境下可返回结果）
 DuckDuckGo 公共页面（无需 Key，best effort，可能被限流/网络限制）
 ```
 
@@ -166,7 +169,7 @@ docker compose \
   up -d --build
 ```
 
-SearXNG 默认启用百度、必应、搜狗引擎；Web/Worker 使用 `SEARXNG_URL=http://searxng:8080`，并关闭 DuckDuckGo 回退。搜索页端口默认只绑定 `127.0.0.1:8080`；健康检查见 `GET /api/health/search`。结果在进程内缓存 5 分钟（`WEB_SEARCH_CACHE_TTL_MS`）。
+无 SearXNG 时默认走 Bing HTML 公共页面；DuckDuckGo 作为最后回退。SearXNG 默认启用百度、必应、搜狗引擎；Web/Worker 使用 `SEARXNG_URL=http://searxng:8080`，并关闭 DuckDuckGo 回退。搜索页端口默认只绑定 `127.0.0.1:8080`；健康检查见 `GET /api/health/search`。结果在进程内缓存 5 分钟（`WEB_SEARCH_CACHE_TTL_MS`）。
 
 ## 部署
 

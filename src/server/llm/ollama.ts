@@ -12,6 +12,16 @@ import type { LlmMessage, LlmResult, LlmToolCall, LlmUsage, StreamChatParams } f
 
 const DEFAULT_NUM_CTX = 32_768;
 
+
+/** 把 Node fetch 的连接错误翻译成可读原因：fetch failed 的真实原因在 cause 里，本机多地址时 cause 是空消息的 AggregateError（含 ECONNREFUSED）。 */
+function describeFetchError(err: unknown): string {
+  const e = err as Error & { cause?: { message?: string; code?: string; errors?: Array<{ message?: string; code?: string }> } };
+  if (e.message && e.message !== 'fetch failed') return e.message;
+  const cause = e.cause;
+  const inner = (cause?.errors || []).map((x) => x.message || x.code || '').filter(Boolean).join('；');
+  return inner || cause?.code || cause?.message || e.message || '未知错误';
+}
+
 export function ollamaNumCtx(): number {
   const value = Number(process.env.OLLAMA_NUM_CTX || DEFAULT_NUM_CTX);
   return Number.isFinite(value) ? Math.min(Math.max(Math.floor(value), 2_048), 262_144) : DEFAULT_NUM_CTX;
@@ -154,7 +164,7 @@ export async function ollamaStream(params: StreamChatParams): Promise<LlmResult>
     if (idleTimer) clearTimeout(idleTimer);
     if (signal?.aborted) throw new Error('已取消');
     if (timedOut) throw new Error(`本地模型超过 ${Math.round(idleTimeoutMs / 1000)} 秒没有输出，请检查 Ollama/显存，或降低上下文`);
-    throw new Error(`无法连接本地 Ollama：${(err as Error).message}`);
+    throw new Error(`无法连接本地 Ollama（${describeFetchError(err)}）。请确认 Ollama 已启动（终端执行 ollama serve，或打开 Ollama 应用），或改用其它模型。`);
   }
 
   if (!response.ok || !response.body) {

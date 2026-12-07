@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { getDb } from '@/server/db/client';
-import { skillFiles, skills } from '@/server/db/schema';
+import { skillFiles, skills, type AssetSource } from '@/server/db/schema';
 import { newId } from '@/server/ids';
 import {
   ApiError,
@@ -12,6 +12,7 @@ import {
   requireApi,
 } from '@/server/http';
 import { audit } from '@/server/audit';
+import { assertNotPlatformManaged } from '@/server/skills/profile';
 import { isAdmin } from '@/server/auth/rbac';
 import type { Role } from '@/server/db/schema';
 import {
@@ -45,7 +46,12 @@ async function loadSkill(orgId: string, id: string) {
   return skill;
 }
 
-function assertCanManage(skill: { createdBy: string | null }, auth: { role: Role; user: { id: string } }) {
+function assertCanManage(
+  skill: { createdBy: string | null; source?: AssetSource | null },
+  auth: { role: Role; user: { id: string } },
+) {
+  // 发布到工作台的外部技能只读；其余沿用「管理员或创建者」规则
+  assertNotPlatformManaged(skill.source ?? null, '技能');
   if (!isAdmin(auth.role) && skill.createdBy !== auth.user.id) {
     throw new ApiError(403, '只有管理员或创建者可以修改该技能');
   }

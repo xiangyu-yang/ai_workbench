@@ -94,7 +94,7 @@ export async function POST(req: Request) {
     const skillIds =
       input.skillIds === undefined
         ? null
-        : ((await assertSelectableSkills(auth.org.id, auth.user.id, auth.role, input.skillIds)) ?? null);
+        : ((await assertSelectableSkills(auth.org.id, auth.user.id, auth.role, input.skillIds, input.expertId ?? null)) ?? null);
 
     let schedule = { enabled: false } as {
       enabled: boolean;

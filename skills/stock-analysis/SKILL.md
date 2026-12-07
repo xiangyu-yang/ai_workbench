@@ -2,7 +2,6 @@
 name: stock-analysis
 description: 面向 A 股/港股/美股的个股深度研究：生意模式、护城河、财务质量、DCF/反向
   DCF/相对估值、技术面执行、催化剂与概率化情景预测，输出可审计报告而非单点喊单。
-version: 1.2.2
 license: internal
 allowed-tools:
   - knowledge_search
@@ -14,6 +13,7 @@ allowed-tools:
   - evidence_read
   - history_search
 metadata:
+  version: '1.2.2'
   display-name: 股票深度分析与预测
   category: 金融
   icon: trending-up

@@ -130,6 +130,7 @@ export default async function ChatThreadPage({
       status: message.status,
       createdAt: message.createdAt.toISOString(),
       model: message.model || undefined,
+      error: message.error || undefined,
     }));
 
   return (

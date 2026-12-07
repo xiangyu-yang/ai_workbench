@@ -21,7 +21,7 @@ import {
   validateSkillPackage,
 } from '@/server/skills/package';
 import { audit } from '@/server/audit';
-import { isAdmin } from '@/server/auth/rbac';
+import { assertSkillEditable } from '@/server/skills/profile';
 
 const PatchBody = z.object({
   name: z.string().trim().min(1).max(80).optional(),
@@ -45,9 +45,10 @@ async function load(orgId: string, id: string) {
   return rows[0];
 }
 
+/** 技能的文件清单与版本属于技术细节，只有管理员可读；用户视角请用 /profile */
 export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
   try {
-    const auth = await requireApi('viewer');
+    const auth = await requireApi('admin');
     const { id } = await ctx.params;
     const skill = await load(auth.org.id, id);
     const [files, versions] = await Promise.all([
@@ -75,9 +76,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     const auth = await requireApi('member');
     const { id } = await ctx.params;
     const skill = await load(auth.org.id, id);
-    if (!isAdmin(auth.role) && skill.createdBy !== auth.user.id) {
-      throw new ApiError(403, '只有管理员或创建者可以修改该技能');
-    }
+    assertSkillEditable(auth, skill);
     const input = PatchBody.parse(await readJson(req));
     const parsedManifest = input.manifest !== undefined ? parseManifest(input.manifest) : undefined;
     if (input.type === 'http' && parsedManifest && !parsedManifest.tools.length) {
@@ -158,9 +157,7 @@ export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }
     const auth = await requireApi('member');
     const { id } = await ctx.params;
     const skill = await load(auth.org.id, id);
-    if (!isAdmin(auth.role) && skill.createdBy !== auth.user.id) {
-      throw new ApiError(403, '只有管理员或创建者可以删除该技能');
-    }
+    assertSkillEditable(auth, skill);
     const db = await getDb();
     const { expertSkills } = await import('@/server/db/schema');
     await db.delete(expertSkills).where(eq(expertSkills.skillId, id));

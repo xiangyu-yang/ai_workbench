@@ -16,6 +16,7 @@ import {
   requireApi,
 } from '@/server/http';
 import { ExpertInput, syncBindings } from '@/server/experts/service';
+import { isAdmin } from '@/server/auth/rbac';
 
 export async function GET() {
   try {
@@ -47,9 +48,26 @@ export async function GET() {
     const count = (list: Array<{ id: string }>, id: string) =>
       list.filter((x) => x.id === id).length;
 
+    // 非管理员只拿用户视角字段：不暴露 system prompt、模型、工具策略
+    const admin = isAdmin(auth.role);
     return json({
       experts: rows.map((row) => ({
-        ...row,
+        ...(admin
+          ? row
+          : {
+              id: row.id,
+              name: row.name,
+              description: row.description,
+              icon: row.icon,
+              accent: row.accent,
+              category: row.category,
+              defaultMode: row.defaultMode,
+              visibility: row.visibility,
+              version: row.version,
+              usageCount: row.usageCount,
+              source: row.source,
+              createdBy: row.createdBy,
+            }),
         skillCount: count(skillRows, row.id),
         kbCount: count(kbRows, row.id),
         connectorCount: count(connectorRows, row.id),

@@ -29,18 +29,11 @@ describe('built-in skill library', () => {
 
   it('generates valid standard SKILL.md for every package', () => {
     for (const skill of SKILL_LIBRARY) {
-      const markdown = composeSkillMarkdown({
-        name: skill.name,
-        description: skill.description,
-        body: skill.body,
-        version: skill.version,
-        license: skill.license,
-        allowedTools: skill.allowedTools,
-        category: skill.category,
-      });
-      const parsed = parseSkillMarkdown(markdown);
+      // 直接校验仓库里的标准 SKILL.md：name 是目录名（小写字母 / 数字 / 连字符），中文显示名在 metadata.display-name
+      const parsed = parseSkillMarkdown(skill.entryContent || '');
       expect(parsed.errors).toEqual([]);
-      expect(parsed.frontmatter.name).toBe(skill.name);
+      expect(parsed.frontmatter.name).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+      expect(skill.name).toBe(parsed.frontmatter.metadata?.['display-name'] || parsed.frontmatter.name);
       expect(parsed.frontmatter.allowedTools).toEqual(skill.allowedTools);
       expect(parsed.body).toContain('何时使用');
     }

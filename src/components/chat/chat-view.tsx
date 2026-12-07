@@ -9,6 +9,7 @@ import {
   Brain,
   Check,
   ChevronDown,
+  CircleAlert,
   ClipboardList,
   Copy,
   FileText,
@@ -497,6 +498,8 @@ export function ChatView({
           case 'error': {
             const message = String(payload.message || '执行失败');
             setError(message);
+            // 原因同时写进消息：done 之后会 router.refresh() 重新加载会话，只靠组件状态会丢
+            patchAssistant((msg) => ({ ...msg, status: 'error', error: message }));
             setStreaming(false);
             break;
           }
@@ -632,6 +635,7 @@ export function ChatView({
         patchAssistant((msg) => ({
           ...msg,
           status: 'error',
+          error: message,
           parts: [{ type: 'text', text: `执行失败：${message}` }],
         }));
         toast(message, { variant: 'error' });
@@ -1347,6 +1351,12 @@ function MessageItem({
           </details>
         ) : null}
 
+        {message.status === 'error' ? (
+          <div className="mt-2 flex items-start gap-2 rounded-lg border border-danger/25 bg-danger/[0.06] px-3 py-2 text-[12px] leading-relaxed text-danger">
+            <CircleAlert size={13} className="mt-0.5 shrink-0" />
+            <span className="min-w-0 break-words">{message.error || '执行失败，原因未记录。可到「设置」检查模型服务是否可用。'}</span>
+          </div>
+        ) : null}
         {message.parts.map((part, index) => {
           if (part.type === 'text') {
             return (
@@ -1714,7 +1724,7 @@ function Composer({
               <div className="fixed inset-0 z-40" onClick={() => setExpertOpen(false)} />
               <div className="absolute bottom-full left-0 z-50 mb-2 w-[300px] animate-fade-up overflow-hidden rounded-xl border border-line bg-surface p-1.5 shadow-2xl">
                 <p className="px-2.5 pb-1 pt-1.5 text-[10px] uppercase tracking-wider text-faint">
-                  选择专家
+                  召唤专家
                 </p>
                 <div className="max-h-[280px] overflow-y-auto">
                   {experts.map((expert) => (
@@ -1861,11 +1871,21 @@ function Composer({
                     );
                   })}
                   {!visibleSkills.length ? (
-                    <p className="px-2.5 py-6 text-center text-[11px] text-faint">没有匹配的技能</p>
+                    <div className="px-2.5 py-5 text-center">
+                      <p className="text-[11px] text-faint">{skills.length === 0 ? '还没有可用的技能' : '没有匹配的技能'}</p>
+                      <Link href="/skills" onClick={() => setSkillOpen(false)} className="mt-1.5 inline-block text-[11px] text-accent-2 hover:underline">
+                        去技能市场安装 →
+                      </Link>
+                    </div>
                   ) : null}
                 </div>
+                <div className="border-t border-line/60 px-2.5 py-1.5">
+                  <Link href="/skills" onClick={() => setSkillOpen(false)} className="text-[10.5px] text-accent-2 hover:underline">
+                    技能市场 · 安装更多技能 →
+                  </Link>
+                </div>
                 <div className="mt-1 flex items-center justify-between border-t border-line/60 px-2.5 py-1.5">
-                  <span className="text-[10px] text-faint">手动选择会覆盖专家默认技能，最多 3 个</span>
+                  <span className="text-[10px] text-faint">这里只显示已安装、预装或当前专家绑定的技能；手动选择最多 3 个</span>
                   {skillIds && skillIds.length > 0 ? (
                     <button
                       type="button"

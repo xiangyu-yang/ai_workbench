@@ -46,7 +46,6 @@ export default async function ExpertsPage() {
 
   return (
     <ExpertGallery
-      canManage={auth.role === 'owner' || auth.role === 'admin' || auth.role === 'member'}
       experts={rows.map((expert) => ({
         id: expert.id,
         name: expert.name,
@@ -56,6 +55,7 @@ export default async function ExpertsPage() {
         category: expert.category,
         visibility: expert.visibility,
         usageCount: expert.usageCount,
+        source: expert.source,
         updatedAt: expert.updatedAt.toISOString(),
         skillCount: count(skillRows, expert.id),
         kbCount: count(kbRows, expert.id),

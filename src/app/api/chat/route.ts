@@ -66,7 +66,9 @@ export async function POST(req: Request) {
 
     let skillIds: string[] | null = null;
     if (body.skillIds !== undefined) {
-      skillIds = (await assertSelectableSkills(auth.org.id, auth.user.id, auth.role, body.skillIds)) ?? null;
+      skillIds =
+        (await assertSelectableSkills(auth.org.id, auth.user.id, auth.role, body.skillIds, body.expertId ?? thread?.expertId ?? null)) ??
+        null;
     } else if (thread) {
       skillIds = thread.skillIds ?? null;
     }

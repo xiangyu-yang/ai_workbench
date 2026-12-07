@@ -51,9 +51,9 @@ const NAV = [
   { href: '/chat', label: '对话', icon: MessageSquare, desc: '与专家协作' },
   { href: '/apps', label: '应用', icon: LayoutGrid, desc: '统一超级入口' },
   { href: '/tasks', label: '任务', icon: ListChecks, desc: '异步交付' },
-  { href: '/experts', label: '专家', icon: Sparkles, desc: '能力人格' },
-  { href: '/skills', label: '技能', icon: Wand2, desc: '方法论与工具' },
-  { href: '/connectors', label: '连接器', icon: Plug, desc: '接入企业系统' },
+  { href: '/experts', label: '专家', icon: Sparkles, desc: '召唤数字同事' },
+  { href: '/skills', label: '技能', icon: Wand2, desc: '技能市场 · 安装即用' },
+  { href: '/connectors', label: '连接器', icon: Plug, desc: '连接企业系统' },
   { href: '/knowledge', label: '知识库', icon: BookOpen, desc: '组织资料' },
   { href: '/settings', label: '设置', icon: Settings, desc: '治理与用量' },
 ] as const;

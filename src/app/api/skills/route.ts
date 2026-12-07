@@ -13,6 +13,7 @@ import {
   requireApi,
 } from '@/server/http';
 import { parseManifest } from '@/server/skills/validation';
+import { listSkillProfiles } from '@/server/skills/profile';
 import { composeSkillMarkdown, mimeOf } from '@/server/skills/package';
 
 const SkillBody = z.object({
@@ -41,13 +42,8 @@ const TEMPLATES = {
 export async function GET() {
   try {
     const auth = await requireApi('viewer');
-    const db = await getDb();
-    const rows = await db
-      .select()
-      .from(skills)
-      .where(eq(skills.orgId, auth.org.id))
-      .orderBy(asc(skills.createdAt));
-    return json({ skills: rows });
+    // 用户视角的技能市场列表：不含 SKILL.md、文件清单等技术细节
+    return json({ skills: await listSkillProfiles(auth.org.id, auth.user.id, auth.role) });
   } catch (err) {
     return errorResponse(err);
   }

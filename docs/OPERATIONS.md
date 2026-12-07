@@ -187,8 +187,9 @@ uvicorn app.main:app --host 0.0.0.0 --port 8100
 没有稳定的、免费的、无需注册的通用 Web Search API。可用选项：
 
 1. **自建 SearXNG（推荐）**：无需 API Key，聚合多个搜索引擎；生产只开内网。
-2. **DuckDuckGo 公共 HTML 页面**：无需 Key，但可能被限流或网络限制，属于 best effort。
-3. **Tavily**：有免费额度，但必须配置 Key。
+2. **Bing HTML 公共页面**：无需 Key，当前网络环境实测可用；不是正式 API，可能受反爬/地区影响。
+3. **DuckDuckGo 公共 HTML 页面**：无需 Key，但当前环境下常超时，作为最后回退。
+4. **Tavily**：有免费额度，但必须配置 Key。
 
 启动 SearXNG：
 

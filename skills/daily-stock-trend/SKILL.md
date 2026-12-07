@@ -1,7 +1,6 @@
 ---
 name: daily-stock-trend
 description: 面向单只股票/ETF的当日与1-5日趋势分析：盘前、集合竞价、开盘、盘中、收盘后，结合缺口、量价、VWAP、ATR、关键位、市场环境与催化剂给出条件式情景和失效条件。用于“今天怎么走”“早盘能不能追”“今日支撑阻力”，不用于长期DCF或全市场选股。
-version: 1.1.3
 license: internal
 allowed-tools:
   - knowledge_search
@@ -13,6 +12,7 @@ allowed-tools:
   - evidence_read
   - history_search
 metadata:
+  version: '1.1.3'
   display-name: 每日股价趋势分析
   category: 金融
   icon: trending-up

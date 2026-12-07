@@ -5,7 +5,7 @@ import { skillFiles, skills } from '@/server/db/schema';
 import { newId } from '@/server/ids';
 import { ApiError, assertSameOrigin, errorResponse, json, requireApi } from '@/server/http';
 import { audit } from '@/server/audit';
-import { isAdmin } from '@/server/auth/rbac';
+import { assertSkillEditable } from '@/server/skills/profile';
 import {
   MAX_FILE_BYTES,
   loadSkillFiles,
@@ -27,9 +27,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       .limit(1);
     const skill = rows[0];
     if (!skill) throw new ApiError(404, '技能不存在');
-    if (!isAdmin(auth.role) && skill.createdBy !== auth.user.id) {
-      throw new ApiError(403, '只有管理员或创建者可以修改该技能');
-    }
+    assertSkillEditable(auth, skill);
 
     const form = await req.formData();
     const file = form.get('file');

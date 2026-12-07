@@ -1,7 +1,6 @@
 ---
 name: data-analysis
 description: 对 CSV/Excel 导出数据做体检、漏斗/贡献度/同期群分析与异常归因，产出带证据和行动建议的洞察备忘录。
-version: 1.0.0
 license: internal
 allowed-tools:
   - workspace_read
@@ -9,6 +8,7 @@ allowed-tools:
   - knowledge_search
   - run_skill_script
 metadata:
+  version: '1.0.0'
   display-name: 数据分析与洞察
   category: 分析
   icon: chart

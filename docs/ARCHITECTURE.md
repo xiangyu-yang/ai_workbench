@@ -402,3 +402,38 @@ Prometheus + Grafana + Loki
 ---
 
 *本文档随实现同步维护；接口与字段以 `src/server/db/schema.ts` 为准。*
+
+### 6.4 与 AI 中台的整合：数据存哪、怎么交互
+
+完整说明见中台仓库 `docs/architecture/03-与Cuter工作台整合.md`，这里只讲工作台这一侧。
+
+**两套存储，各存一份，靠 `source.ref` 一一对应；不共用数据库。**
+
+| 数据 | AI 中台（源稿，可编辑） | Cuter（已发布快照，只读，驱动运行） |
+|---|---|---|
+| 技能 | `cap_skill` + `cap_skill_file` + `cap_skill_version` | `skills` + `skill_files` + `skill_versions` |
+| 专家 | `cap_expert` | `experts` + `expert_skills`（钉住版本）+ `expert_connectors` |
+| MCP 连接器 | `agt_mcp_server`（连接定义 + `user_fields`） | `connectors` + `connector_tools`；用户凭据 `headers_enc / env_enc` **只在工作台** |
+| HTTP 工具 | `agt_mcp_server(kind=http)` + `agt_tool` | `skills.type = 'http'`，工具定义在 `manifest.tools` |
+| 安装 / 使用 | 只落汇总快照 | `skill_installs`、`experts.usage_count` |
+| 知识库 | 无 | `expert_knowledge_bases`（工作台数据，发布不改动） |
+
+`ref` 格式 `ai-platform:{skill|expert|connector}:{tenant}:{code}`。中台按 `ref` upsert：首次创建，再次发布替换文件、版本快照 +1，安装关系保留。
+
+**交互**：
+
+1. **发布**：`PUT /api/v1/catalog/{type}/{ref}`（中台侧先过发布审批）。按 `(org, ref)` upsert；专家发布把 `expert_skills.version` 钉到技能当前版本（专家发布即冻结）。
+2. **使用**：安装（`skill_installs`）/ 召唤（`usage_count`）/ 连接（填 `user_fields` → 加密 → 启用）。带 `source` 的资产在工作台内只读（任何角色 PATCH/PUT/DELETE → 403 `platform_managed`）。
+3. **回流**：`GET /api/v1/catalog/manifest` 返回安装数、召唤次数、状态，中台落 `cap_usage` 快照进运营报表。
+4. **撤回**：`DELETE /api/v1/catalog/{type}/{ref}`，级联绑定。
+5. **存量迁移**（工作台 → 中台）：`GET /inventory`（全量）→ 中台对比出缺失项 → `GET /assets/skills/{id}/export` / `GET /assets/experts/{id}` / `GET /assets/connectors/{id}` 读取 → 中台落源稿 → `POST /link` 给原资产打 `source` 标记（内容不动）→ 旧格式技能由中台规范化后 `PUT` 回写。之后中台是唯一编辑入口，发布按 `ref` 原地更新。同一平台内允许重新关联；其它平台的发布不可覆盖。
+
+**用户视角**接口只暴露使用所需信息（`/api/skills`、`/api/skills/{id}/profile`、`/api/experts/{id}/profile`、非管理员的 `/api/connectors`）。SKILL.md、references / scripts / assets、system prompt、模型与工具策略、传输方式 / 命令 / 地址不在其中；技术接口仅管理员可用。
+
+**可用性**：对话选择器只列出可用技能 = 预装 ∪ 自己上传 ∪ 已安装；专家绑定的技能由运行时自动加载。`listSelectableSkills` / `assertSelectableSkills` 是唯一判定入口。
+
+**Agent Skills 开放标准**（`src/server/skills/package.ts`，与中台校验器规则一致）：`SKILL.md` 顶层只允许 `name / description / license / compatibility / metadata / allowed-tools`；`name` 为 `^[a-z0-9]+(-[a-z0-9]+)*$`、≤ 64、必须等于目录名；`description` ≤ 1024；`compatibility` ≤ 500；`metadata` 为 `string → string`（键 `^[a-z][a-z0-9_-]{0,63}$`、值 ≤ 500）；`references/ scripts/ assets/` 内允许嵌套。版本、显示名、分类放 `metadata`。上传 zip 时若存在唯一顶层目录，目录名必须等于 `name`。
+
+**路由约束**：`/api/v1/catalog/` 下一级不能放静态段路由（如 `experts/[id]`），否则会抢占 `[type]/[ref]` 的 PUT / DELETE；读取类接口统一放在 `/assets/` 下。
+
+**用户上传技能包**：`POST /api/skills/upload-package`（zip ≤ 10MB）复用同一套校验，导入即发布并自动安装；上传者是所有者（可导出 / 删除），不能在线编辑文件。

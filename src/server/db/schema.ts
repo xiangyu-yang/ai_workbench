@@ -157,6 +157,30 @@ export type SkillManifest = {
   requiresExecution?: boolean;
 };
 
+/**
+ * 资产来源：由外部平台（AI 中台）发布到工作台时记录。
+ * 带此标记的技能 / 专家 / 连接器在工作台内只读，修改必须回到发布方。
+ * `ref` 是发布方给出的稳定引用，重复发布按 ref 幂等更新同一资产。
+ */
+export type AssetSource = {
+  platform: string;
+  ref: string;
+  assetId?: string | number;
+  publisher?: string | null;
+  publishedAt: string;
+};
+
+/** 连接器里由使用者填写的凭据字段（发布方定义，例如个人 API Key） */
+export type ConnectorUserField = {
+  key: string;
+  label: string;
+  target: 'header' | 'env';
+  name: string;
+  secret: boolean;
+  required: boolean;
+  placeholder?: string;
+};
+
 export type AppType = 'internal' | 'external';
 
 export type JsonSchema = Record<string, unknown>;
@@ -286,6 +310,7 @@ export const experts = pgTable(
     visibility: text('visibility').notNull().default('team'),
     version: integer('version').notNull().default(1),
     usageCount: integer('usage_count').notNull().default(0),
+    source: jsonb('source').$type<AssetSource | null>(),
     createdBy: text('created_by'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -350,6 +375,9 @@ export const skills = pgTable(
     version: integer('version').notNull().default(1),
     status: text('status').notNull().default('draft'),
     visibility: text('visibility').notNull().default('team'),
+    /** 预装：组织内全员无需安装即可在对话中使用（内置库 / 发布方指定） */
+    preinstalled: boolean('preinstalled').notNull().default(false),
+    source: jsonb('source').$type<AssetSource | null>(),
     createdBy: text('created_by'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -389,6 +417,25 @@ export const skillFiles = pgTable(
   (t) => [
     uniqueIndex('skill_files_uq').on(t.skillId, t.path),
     index('skill_files_org_idx').on(t.orgId),
+  ],
+);
+
+/**
+ * 用户安装：技能市场里的「安装」动作。安装后技能出现在该用户的对话选择器中。
+ * 专家绑定的技能不需要安装，专家被召唤时自动加载。
+ */
+export const skillInstalls = pgTable(
+  'skill_installs',
+  {
+    id: text('id').primaryKey(),
+    orgId: text('org_id').notNull(),
+    userId: text('user_id').notNull(),
+    skillId: text('skill_id').notNull(),
+    installedAt: timestamp('installed_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('skill_installs_uq').on(t.userId, t.skillId),
+    index('skill_installs_org_idx').on(t.orgId),
   ],
 );
 
@@ -437,6 +484,9 @@ export const connectors = pgTable(
     lastError: text('last_error').notNull().default(''),
     lastCheckedAt: timestamp('last_checked_at', { withTimezone: true }),
     toolCount: integer('tool_count').notNull().default(0),
+    /** 发布方定义、由使用者填写的凭据字段；填写后才启用 */
+    userFields: jsonb('user_fields').$type<ConnectorUserField[]>().notNull().default([]),
+    source: jsonb('source').$type<AssetSource | null>(),
     createdBy: text('created_by'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),

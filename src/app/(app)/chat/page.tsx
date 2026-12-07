@@ -11,7 +11,7 @@ export const metadata = { title: '对话' };
 export default async function NewChatPage({
   searchParams,
 }: {
-  searchParams: Promise<{ expert?: string; app?: string }>;
+  searchParams: Promise<{ expert?: string; app?: string; skill?: string }>;
 }) {
   const auth = await requirePageAuth();
   const params = await searchParams;
@@ -82,7 +82,7 @@ export default async function NewChatPage({
         requiresExecution: executionExperts.has(expert.id),
       }))}
       initialExpertId={defaultExpertId}
-      initialSkillIds={null}
+      initialSkillIds={params.skill && skillRows.some((skill) => skill.id === params.skill) ? [params.skill] : null}
       initialMode={requestedExpert ? defaultExpert?.defaultMode || 'agent' : 'ask'}
       skills={skillRows.map((skill) => ({
         id: skill.id,

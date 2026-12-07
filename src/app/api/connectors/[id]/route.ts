@@ -1,6 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { getDb } from '@/server/db/client';
+import { assertNotPlatformManaged } from '@/server/skills/profile';
 import { connectors } from '@/server/db/schema';
 import { encryptSecret } from '@/server/security/crypto';
 import { env } from '@/server/env';
@@ -89,6 +90,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     const auth = await requireApi('admin');
     const { id } = await ctx.params;
     const row = await load(auth.org.id, id);
+    assertNotPlatformManaged(row.source, '连接器');
     const input = PatchBody.parse(await readJson(req));
     const transport = input.transport || row.transport;
     if (transport === 'stdio') {
@@ -136,6 +138,7 @@ export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }
     const auth = await requireApi('admin');
     const { id } = await ctx.params;
     const row = await load(auth.org.id, id);
+    assertNotPlatformManaged(row.source, '连接器');
     await closeConnector(id);
     const db = await getDb();
     const { connectorTools, expertConnectors } = await import('@/server/db/schema');

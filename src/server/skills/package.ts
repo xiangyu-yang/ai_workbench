@@ -66,10 +66,11 @@ export function normalizePackagePath(input: string): string {
 export function classifyPath(input: string): SkillFileKind {
   const normalized = normalizePackagePath(input);
   if (normalized === 'SKILL.md') return 'skill';
-  if (/^references\/[^/]+$/.test(normalized)) return 'reference';
-  if (/^scripts\/[^/]+$/.test(normalized)) return 'script';
-  if (/^assets\/[^/]+$/.test(normalized)) return 'asset';
-  throw new ApiError(422, '只允许 SKILL.md、references/、scripts/、assets/ 下的文件');
+  // Agent Skills 开放标准：scripts/ references/ assets/ 三个目录，目录内允许嵌套子目录
+  if (/^references\/[^/]+(\/[^/]+)*$/.test(normalized)) return 'reference';
+  if (/^scripts\/[^/]+(\/[^/]+)*$/.test(normalized)) return 'script';
+  if (/^assets\/[^/]+(\/[^/]+)*$/.test(normalized)) return 'asset';
+  throw new ApiError(422, '只允许 SKILL.md 与 references/、scripts/、assets/ 目录下的文件');
 }
 
 export function mimeOf(filePath: string): string {
@@ -136,12 +137,22 @@ export function parseSkillMarkdown(content: string): {
   }
 
   const asString = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
+  // —— Agent Skills 开放标准：顶层只允许 6 个字段，超出的字段直接报错 ——
+  const ALLOWED_TOP_LEVEL = new Set(['name', 'description', 'license', 'compatibility', 'metadata', 'allowed-tools']);
+  const unknownKeys = Object.keys(raw).filter((key) => !ALLOWED_TOP_LEVEL.has(key));
+  if (unknownKeys.length) {
+    errors.push(
+      `frontmatter 含开放标准之外的顶层字段：${unknownKeys.join('、')}（只允许 name、description、license、compatibility、metadata、allowed-tools；版本等信息请放入 metadata）`,
+    );
+  }
   const name = asString(raw.name);
   const description = asString(raw.description);
   if (!name) errors.push('frontmatter 缺少 name');
   if (!description) errors.push('frontmatter 缺少 description');
-  if (name.length > 80) errors.push('name 不能超过 80 字符');
-  if (description.length > 800) errors.push('description 不能超过 800 字符');
+  if (name && !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name)) errors.push('name 只能使用小写字母、数字和连字符，且不能以连字符开头或结尾');
+  if (name.length > 64) errors.push('name 不能超过 64 字符');
+  if (description.length > 1024) errors.push('description 不能超过 1024 字符');
+  if (asString(raw.compatibility).length > 500) errors.push('compatibility 不能超过 500 字符');
 
   const allowedToolsRaw = raw['allowed-tools'] ?? raw.allowedTools;
   const allowedTools = Array.isArray(allowedToolsRaw)
@@ -151,21 +162,24 @@ export function parseSkillMarkdown(content: string): {
       : [];
 
   const metadataRaw = raw.metadata;
-  const metadata =
-    metadataRaw && typeof metadataRaw === 'object' && !Array.isArray(metadataRaw)
-      ? Object.fromEntries(
-          Object.entries(metadataRaw as Record<string, unknown>)
-            .filter(([, value]) => ['string', 'number', 'boolean'].includes(typeof value))
-            .slice(0, 20)
-            .map(([key, value]) => [key, String(value)]),
-        )
-      : {};
+  if (metadataRaw !== undefined && (typeof metadataRaw !== 'object' || metadataRaw === null || Array.isArray(metadataRaw))) {
+    errors.push('metadata 必须是键值映射');
+  }
+  const metadata: Record<string, string> = {};
+  if (metadataRaw && typeof metadataRaw === 'object' && !Array.isArray(metadataRaw)) {
+    for (const [key, value] of Object.entries(metadataRaw as Record<string, unknown>)) {
+      if (!/^[a-z][a-z0-9_-]{0,63}$/.test(key)) errors.push(`metadata 的键「${key}」不合规：只能使用小写字母开头的字母、数字、下划线、短横线`);
+      if (typeof value !== 'string') errors.push(`metadata「${key}」的值必须是字符串（开放标准不支持嵌套对象）`);
+      else if (value.length > 500) errors.push(`metadata「${key}」的值不能超过 500 字符`);
+      else metadata[key] = value;
+    }
+  }
 
   return {
     frontmatter: {
       name,
       description,
-      version: asString(raw.version) || undefined,
+      version: metadata.version || undefined,
       license: asString(raw.license) || undefined,
       compatibility: asString(raw.compatibility) || undefined,
       allowedTools,
@@ -178,6 +192,8 @@ export function parseSkillMarkdown(content: string): {
 
 export function composeSkillMarkdown(params: {
   name: string;
+  /** 显示名（中文等），写入 metadata.display-name；name 始终是标准里的 slug */
+  displayName?: string;
   description: string;
   body: string;
   version?: string;
@@ -185,13 +201,16 @@ export function composeSkillMarkdown(params: {
   allowedTools?: string[];
   category?: string;
 }): string {
+  // 顶层只有开放标准的 6 个字段；版本与分类放进 metadata
+  const metadata: Record<string, string> = { version: params.version || '1.0.0' };
+  if (params.displayName && params.displayName !== params.name) metadata['display-name'] = params.displayName;
+  if (params.category) metadata.category = params.category;
   const frontmatter: Record<string, unknown> = {
     name: params.name,
     description: params.description,
-    ...(params.version ? { version: params.version } : { version: '1.0.0' }),
     ...(params.license ? { license: params.license } : { license: 'internal' }),
     ...(params.allowedTools?.length ? { 'allowed-tools': params.allowedTools } : {}),
-    ...(params.category ? { metadata: { category: params.category } } : {}),
+    metadata,
   };
   return `---\n${stringifyYaml(frontmatter).trim()}\n---\n\n${params.body.trim()}\n`;
 }
