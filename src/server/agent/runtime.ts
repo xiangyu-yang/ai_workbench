@@ -193,7 +193,16 @@ export async function runAgent(params: RunParams): Promise<RunOutcome> {
   const toolCallCounts = new Map<string, number>();
   let loopGuard = false;
   const stockResearch = toolset.skills.some((skill) => skill.name.includes('股票深度分析'));
-  const blockedStockTools = new Set(['read_url', 'fetch_url', 'http_request']);
+  const blockedStockTools = new Set(['fetch_url', 'http_request']);
+  const allowedSearchUrls = new Set<string>();
+  const normalizeUrl = (value: string) => {
+    try {
+      const url = new URL(value.trim().replace(/[),.;，。；]+$/, ''));
+      return `${url.hostname.replace(/^www\./, '')}${url.pathname.replace(/\/$/, '')}${url.search}`.toLowerCase();
+    } catch {
+      return value.trim().toLowerCase();
+    }
+  };
 
   let llmMessages: LlmMessage[] = [];
   let systemPrompt = '';
@@ -331,8 +340,19 @@ export async function runAgent(params: RunParams): Promise<RunOutcome> {
     if (stockResearch && blockedStockTools.has(call.name)) {
       return {
         content:
-          '股票研究禁止抓取财经网页或调用外部 HTTP 接口。请使用 live_market_scan / fetch_fundamentals 的结构化结果；数据缺失时直接说明缺口。',
+          '股票研究禁止调用外部 HTTP 接口。请使用 live_market_scan / fetch_fundamentals 的结构化结果；数据缺失时直接说明缺口。',
         summary: '已按股票研究策略阻断外部抓取',
+      };
+    }
+    if (
+      stockResearch &&
+      call.name === 'read_url' &&
+      !allowedSearchUrls.has(normalizeUrl(String((call.args as Record<string, unknown> | undefined)?.url || '')))
+    ) {
+      return {
+        content:
+          '股票研究中只能打开 web_search 本轮返回过的新闻/公告 URL；不要猜链接或抓财经页面补财务数字。',
+        summary: '只允许读取本轮搜索结果 URL',
       };
     }
     if (call.parseError) return { content: `工具参数解析失败：${call.parseError}`, isError: true };
@@ -1054,6 +1074,11 @@ export async function runAgent(params: RunParams): Promise<RunOutcome> {
             /已到文件末尾/.test(toolResult.content)
           ) {
             completedAttachments.add(attachmentId);
+          }
+          if (!toolResult.isError && call.name === 'web_search') {
+            for (const match of toolResult.content.matchAll(/URL:\s*(https?:\/\/[^\s\n]+)/gi)) {
+              allowedSearchUrls.add(normalizeUrl(match[1]));
+            }
           }
           if (
             call.name === 'web_search' &&
