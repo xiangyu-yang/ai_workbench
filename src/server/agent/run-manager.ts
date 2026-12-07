@@ -1,3 +1,6 @@
+import { and, eq, inArray } from 'drizzle-orm';
+import { getDb } from '@/server/db/client';
+import { messages } from '@/server/db/schema';
 import { runAgent, type RunParams, type RunOutcome } from './runtime';
 
 type ActiveRun = {
@@ -23,8 +26,10 @@ export function startAgentRun(params: Omit<RunParams, 'signal'>): ActiveRun {
 
   const controller = new AbortController();
   const promise = runAgent({ ...params, signal: controller.signal })
-    .catch((err) => {
+    .catch(async (err) => {
       console.error('[cuter] agent run failed', params.messageId, err);
+      // 运行时在 try 块之外抛错（如连接器同步、数据库抖动）时消息会一直停在「生成中」：这里兜底标记为失败
+      await markMessageFailed(params.orgId, params.messageId, err instanceof Error ? err.message : '执行失败');
       return {
         status: 'error' as const,
         content: '',
@@ -42,6 +47,25 @@ export function startAgentRun(params: Omit<RunParams, 'signal'>): ActiveRun {
   const entry = { controller, promise };
   store.runs.set(params.messageId, entry);
   return entry;
+}
+
+/** 把仍处于「生成中」的消息标记为失败；已经正常收口的消息不受影响。 */
+async function markMessageFailed(orgId: string, messageId: string, error: string): Promise<void> {
+  try {
+    const db = await getDb();
+    await db
+      .update(messages)
+      .set({ status: 'error', error: error.slice(0, 500) })
+      .where(
+        and(
+          eq(messages.id, messageId),
+          eq(messages.orgId, orgId),
+          inArray(messages.status, ['streaming', 'awaiting_approval']),
+        ),
+      );
+  } catch (e) {
+    console.error('[cuter] 标记失败消息时出错', messageId, e);
+  }
 }
 
 export function stopAgentRun(messageId: string): boolean {

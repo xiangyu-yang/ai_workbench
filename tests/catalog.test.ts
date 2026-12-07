@@ -97,3 +97,17 @@ describe('技能可用性', () => {
     expect(isSkillAvailable({ ...base, id: 'a', status: 'draft' }, 'u1', new Set(['a']))).toBe(false);
   });
 });
+
+describe('技能包 zip 防炸弹', () => {
+  it('压缩比异常（zip 炸弹）在解压前就被拒绝', () => {
+    // 4MB 全零内容压缩后只有几 KB：必须在按 zip 头声明的大小判断时拒绝，而不是解压完才校验
+    const zeros = new Uint8Array(4 * 1024 * 1024);
+    expect(() => parseSkillZip(zip({ 'SKILL.md': SKILL_MD, 'references/bomb.bin': zeros }))).toThrow(/压缩比异常/);
+  });
+
+  it('文件数量超过上限被拒绝', () => {
+    const many: Record<string, Uint8Array | string> = { 'SKILL.md': SKILL_MD };
+    for (let i = 0; i < 300; i += 1) many[`references/f${i}.md`] = 'x';
+    expect(() => parseSkillZip(zip(many))).toThrow(/文件过多/);
+  });
+});

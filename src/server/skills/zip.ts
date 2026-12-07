@@ -14,6 +14,10 @@ import {
   summarizePackage,
   type SkillPackageSummary,
 } from './package';
+
+// zip 头里声明的条目数与压缩比上限（防 zip 炸弹）
+const MAX_ENTRIES = 200;
+const MAX_RATIO = 100;
 import type { SkillFileKind, SkillPackageFile } from '@/server/db/schema';
 
 const IGNORED_DIRS = ['__MACOSX', '.git', '.DS_Store', 'node_modules'];
@@ -39,8 +43,26 @@ function stripRoot(entryPaths: string[]): [string[], string | null] {
 export function parseSkillZip(data: Uint8Array): ZipImportResult {
   let entries: Record<string, Uint8Array>;
   try {
-    entries = unzipSync(data);
-  } catch {
+    // unzipSync 会先在内存里完整解压再返回：必须在解压前按 zip 头里声明的大小拒绝，
+    // 否则一个很小的压缩包就能膨胀成 GB 级占满内存
+    let seen = 0;
+    entries = unzipSync(data, {
+      filter: (file) => {
+        seen += 1;
+        if (seen > MAX_ENTRIES) {
+          throw new ApiError(422, `技能包文件过多（超过 ${MAX_ENTRIES} 个）`);
+        }
+        if (file.originalSize < 0 || file.originalSize > MAX_PACKAGE_BYTES) {
+          throw new ApiError(422, `技能包里的「${file.name}」超过大小限制`);
+        }
+        if (file.size > 0 && file.originalSize > file.size * MAX_RATIO) {
+          throw new ApiError(422, '技能包压缩比异常，不是有效的技能包');
+        }
+        return true;
+      },
+    });
+  } catch (err) {
+    if (err instanceof ApiError) throw err;
     throw new ApiError(422, '无法解压该文件，请上传标准技能包（zip）');
   }
   const rawPaths = Object.keys(entries);

@@ -11,6 +11,7 @@ import {
 } from '@/server/db/schema';
 import { ApiError, assertSameOrigin, errorResponse, json, readJson, requireApi } from '@/server/http';
 import { audit } from '@/server/audit';
+import { deleteObject } from '@/server/storage';
 
 const Body = z.object({
   ids: z.array(z.string()).min(1).max(100),
@@ -51,12 +52,21 @@ export async function POST(req: Request) {
       if (active.length) {
         throw new ApiError(409, '选中会话中有正在执行或等待审批的内容，请先点击「强制结束」后再删除', 'thread_busy');
       }
-      await db.delete(messages).where(inArray(messages.threadId, ownedIds));
-      await db.delete(attachments).where(inArray(attachments.threadId, ownedIds));
-      await db.delete(approvals).where(inArray(approvals.threadId, ownedIds));
-      await db.delete(artifacts).where(inArray(artifacts.threadId, ownedIds));
-      await db.delete(runs).where(inArray(runs.threadId, ownedIds));
-      await db.delete(threads).where(inArray(threads.id, ownedIds));
+      const [attachmentRows, artifactRows] = await Promise.all([
+        db.select({ path: attachments.path }).from(attachments).where(inArray(attachments.threadId, ownedIds)),
+        db.select({ path: artifacts.path }).from(artifacts).where(inArray(artifacts.threadId, ownedIds)),
+      ]);
+      await db.transaction(async (tx) => {
+        await tx.delete(messages).where(inArray(messages.threadId, ownedIds));
+        await tx.delete(attachments).where(inArray(attachments.threadId, ownedIds));
+        await tx.delete(approvals).where(inArray(approvals.threadId, ownedIds));
+        await tx.delete(artifacts).where(inArray(artifacts.threadId, ownedIds));
+        await tx.delete(runs).where(inArray(runs.threadId, ownedIds));
+        await tx.delete(threads).where(inArray(threads.id, ownedIds));
+      });
+      for (const row of [...attachmentRows, ...artifactRows]) {
+        await deleteObject(row.path).catch(() => undefined);
+      }
     } else {
       await db
         .update(threads)

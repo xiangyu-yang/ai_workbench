@@ -18,6 +18,7 @@ import {
   requireApi,
 } from '@/server/http';
 import { audit } from '@/server/audit';
+import { deleteObject } from '@/server/storage';
 
 const PatchBody = z.object({
   title: z.string().trim().min(1).max(120).optional(),
@@ -76,12 +77,23 @@ export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }
     if (active.length) {
       throw new ApiError(409, '会话正在执行或等待审批，请先停止后再删除', 'thread_busy');
     }
-    await db.delete(messages).where(eq(messages.threadId, id));
-    await db.delete(attachments).where(eq(attachments.threadId, id));
-    await db.delete(approvals).where(eq(approvals.threadId, id));
-    await db.delete(artifacts).where(eq(artifacts.threadId, id));
-    await db.delete(runs).where(eq(runs.threadId, id));
-    await db.delete(threads).where(eq(threads.id, id));
+    // 先记下对象存储里的文件引用：记录删掉之后就再也找不到了，用户上传的文件会永久残留
+    const [attachmentRows, artifactRows] = await Promise.all([
+      db.select({ path: attachments.path }).from(attachments).where(eq(attachments.threadId, id)),
+      db.select({ path: artifacts.path }).from(artifacts).where(eq(artifacts.threadId, id)),
+    ]);
+    // 六张表的删除放在同一个事务里：中途失败不会留下孤儿记录
+    await db.transaction(async (tx) => {
+      await tx.delete(messages).where(eq(messages.threadId, id));
+      await tx.delete(attachments).where(eq(attachments.threadId, id));
+      await tx.delete(approvals).where(eq(approvals.threadId, id));
+      await tx.delete(artifacts).where(eq(artifacts.threadId, id));
+      await tx.delete(runs).where(eq(runs.threadId, id));
+      await tx.delete(threads).where(eq(threads.id, id));
+    });
+    for (const row of [...attachmentRows, ...artifactRows]) {
+      await deleteObject(row.path).catch(() => undefined);
+    }
     await audit(
       { orgId: auth.org.id, actorId: auth.user.id, ip: auth.ip },
       'thread.delete',

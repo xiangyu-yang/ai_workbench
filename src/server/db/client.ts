@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { PgliteDatabase } from 'drizzle-orm/pglite';
+import { recoverInterruptedMessages } from '@/server/agent/recovery';
 import { DATA_DIR, env } from '@/server/env';
 import * as schema from './schema';
 
@@ -116,6 +117,7 @@ async function createDb(): Promise<DB> {
     pool.on('error', (err) => console.error('[cuter] postgres pool error', err));
     const db = drizzle(pool, { schema });
     await ensureMigrations(db as unknown as DB, 'pg');
+    await recoverInterruptedMessages(db as unknown as DB);
     console.log('[cuter] 数据层：PostgreSQL');
     return db as unknown as DB;
   }
@@ -129,6 +131,8 @@ async function createDb(): Promise<DB> {
     const client = new PGlite(dir);
     const db = drizzle(client, { schema });
     await ensureMigrations(db as unknown as DB, 'pglite');
+    // 迁移完成后收敛上次运行残留的「生成中」消息
+    await recoverInterruptedMessages(db as unknown as DB);
     console.log(`[cuter] 数据层：PGlite (${dir})`);
     return db as unknown as DB;
   } catch (err) {

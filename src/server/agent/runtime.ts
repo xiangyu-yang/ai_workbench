@@ -348,7 +348,9 @@ export async function runAgent(params: RunParams): Promise<RunOutcome> {
       const result = await tool.execute(validated.value, { ...toolCtx, signal: controller.signal });
       const cap =
         call.name === 'run_skill_script' ? 12_000 : call.name === 'skill_read_file' ? 8_000 : call.name === 'web_search' ? 4_000 : 6_000;
-      return { ...result, content: truncate(result.content, 100_000) };
+      // 以前这里写死 100k：每个工具调用的完整输出都会写进 messages.parts（单条消息可达数 MB）。
+      // 按工具类型收紧；完整结果仍在工具卡片与交付物里可查
+      return { ...result, content: truncate(result.content, cap) };
     } catch (err) {
       return {
         content: `工具执行失败：${(err as Error).message || '未知错误'}`,
@@ -564,7 +566,10 @@ export async function runAgent(params: RunParams): Promise<RunOutcome> {
     }));
 
   const fitMessages = (messages: LlmMessage[]): LlmMessage[] => {
-    const maxChars = 32_000;
+    // 上下文预算按模型配置的窗口换算（粗略按 1 token ≈ 1 个字符保守估计）：
+    // 以前固定 32k 字符——8k 窗口的本地模型必然超限（接口返回 400），128k 的模型又被过度裁剪
+    const windowTokens = Number(resolved.model.contextWindow) || 32_768;
+    const maxChars = Math.min(Math.max(Math.round(windowTokens), 6_000), 400_000);
     const system = messages[0]?.role === 'system' ? messages[0] : null;
     const rest = system ? messages.slice(1) : messages;
     const lastUserIndex = [...rest].map((message) => message.role).lastIndexOf('user');

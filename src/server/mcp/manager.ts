@@ -79,7 +79,14 @@ export async function connect(row: Connector) {
     await client.connect(transport, { timeout: 25_000 });
   }
 
+  // 缓存过期重建连接时必须关闭旧连接：stdio 连接器是一个子进程，不关闭就会一直累积
+  const stale = cache.get(row.id);
   cache.set(row.id, { client, toolNames: [], at: Date.now() });
+  if (stale) {
+    // 延迟一分钟再关：过期的旧连接上可能还有进行中的工具调用
+    const timer = setTimeout(() => void stale.client.close().catch(() => undefined), 60_000);
+    timer.unref?.();
+  }
   return client;
 }
 
