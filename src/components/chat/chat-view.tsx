@@ -12,6 +12,7 @@ import {
   CircleAlert,
   ClipboardList,
   Copy,
+  Cpu,
   FileText,
   Image as ImageIcon,
   ListChecks,
@@ -1684,7 +1685,7 @@ function Composer({
         className="max-h-[200px] min-h-[44px] w-full resize-none bg-transparent px-2.5 py-2 text-[13.5px] leading-relaxed text-ink outline-none placeholder:text-faint"
       />
 
-      <div className="flex items-center gap-1.5 px-1 pb-0.5 pt-1">
+      <div className="flex flex-wrap items-center gap-1.5 px-1 pb-1 pt-1.5">
         <input
           ref={fileRef}
           type="file"
@@ -1923,24 +1924,42 @@ function Composer({
         </div>
 
         <div className="ml-auto flex items-center gap-1.5">
-          <span className="hidden whitespace-nowrap text-[10px] text-faint 2xl:block">
-            Enter 发送 · Shift+Enter 换行
-          </span>
+          <div
+            className="flex h-8 min-w-0 items-center gap-1.5 rounded-lg border border-line/80 bg-surface-2 px-2"
+            title={`当前模型：${demoMode ? '演示模型' : modelLabel || '默认模型'}`}
+          >
+            <Cpu size={12} className="shrink-0 text-accent-2" />
+            <span className="hidden text-[9.5px] uppercase tracking-wide text-faint sm:inline">模型</span>
+            <span className="max-w-[128px] truncate text-[10.5px] font-medium text-ink">
+              {demoMode ? '演示模型' : modelLabel || '默认模型'}
+            </span>
+            <span
+              className={cn(
+                'h-1.5 w-1.5 shrink-0 rounded-full',
+                streaming ? 'animate-pulse bg-accent-2' : demoMode ? 'bg-warning' : 'bg-success',
+              )}
+              aria-hidden
+            />
+            <span className={cn('shrink-0 text-[9.5px]', streaming ? 'text-accent-2' : 'text-faint')}>
+              {streaming ? '生成中' : demoMode ? '演示' : '就绪'}
+            </span>
+          </div>
           {streaming ? (
             <button
               type="button"
               onClick={onStop}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface-2 px-2.5 text-[11px] text-muted transition hover:border-danger/30 hover:text-danger"
+              title="停止生成"
+              aria-label="停止生成"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line bg-surface-2 text-muted transition hover:border-danger/30 hover:text-danger"
             >
               <Square size={11} fill="currentColor" />
-              停止
             </button>
           ) : (
             <button
               type="button"
               onClick={submit}
               disabled={(!text.trim() && !attachments.length) || uploading}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[linear-gradient(120deg,#9184ff,#7c6cff_45%,#22d3ee)] text-[#06070c] shadow-[0_6px_20px_-8px_rgba(124,108,255,0.9)] transition hover:brightness-110 disabled:opacity-35"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[linear-gradient(120deg,#9184ff,#7c6cff_45%,#22d3ee)] text-[#06070c] shadow-[0_6px_20px_-8px_rgba(124,108,255,0.9)] transition hover:brightness-110 disabled:opacity-35"
               aria-label="发送"
             >
               {uploading ? <Loader2 size={14} className="animate-spin" /> : <ArrowUp size={16} strokeWidth={2.4} />}
@@ -1971,8 +1990,12 @@ function Composer({
           {requiresExecution && mode !== 'agent' ? (
             <span className="shrink-0 text-warning">该技能需要执行模式，发送时自动切换</span>
           ) : null}
-          <span className="ml-auto hidden max-w-[180px] truncate text-faint sm:block">
-            {demoMode ? '演示模型' : modelLabel || '默认模型'}
+          <span className="ml-auto hidden items-center gap-1 whitespace-nowrap text-[9.5px] text-faint md:flex">
+            <kbd className="rounded border border-line/70 bg-surface-2 px-1 py-0.5 font-mono text-[9px] text-muted">Enter</kbd>
+            发送
+            <span className="text-line-strong">·</span>
+            <kbd className="rounded border border-line/70 bg-surface-2 px-1 py-0.5 font-mono text-[9px] text-muted">Shift+Enter</kbd>
+            换行
           </span>
         </div>
       </div>
