@@ -553,6 +553,7 @@ export async function runAgent(params: RunParams): Promise<RunOutcome> {
   }
 
   llmMessages = [{ role: 'system', content: systemPrompt }, ...llmMessages];
+  const originalUserRequest = lastUserText(llmMessages);
   const maxSteps = Math.min(
     Math.max(mode === 'plan' ? 1 : mode === 'ask' ? 8 : expert?.maxSteps || 8, 1),
     24,
@@ -613,8 +614,8 @@ export async function runAgent(params: RunParams): Promise<RunOutcome> {
         role: 'system' as const,
         content:
           '【当前请求锚点】以下是用户最新请求，必须以此为准，不得切换到其他公司或股票；如上下文被压缩，以本条为唯一标的：' +
-          lastUserText(llmMessages) +
-          (/港股|美股|HK|US|\.HK|纳斯达克|纽交所/i.test(lastUserText(llmMessages))
+          originalUserRequest +
+          (/港股|美股|HK|US|\.HK|纳斯达克|纽交所/i.test(originalUserRequest)
             ? '\n当前为港股/美股：live_market_scan 不提供结构化财务数据，禁止编造营收、净利、ROE、毛利率、现金流等具体数字，缺失一律写“未获取”。'
             : ''),
       },
@@ -685,7 +686,7 @@ export async function runAgent(params: RunParams): Promise<RunOutcome> {
         .map((part) => String((part.args as Record<string, unknown> | undefined)?.path || '')),
     );
     const seenStepTexts = new Set<string>();
-    const lastRequest = lastUserText(llmMessages);
+    const lastRequest = originalUserRequest;
     const multiStockRequest = /(推荐|筛选|选股|几只|多只|多支|\d+\s*只|组合|对比|候选)/.test(lastRequest);
 
     while (steps < maxSteps) {
@@ -1227,7 +1228,7 @@ export async function runAgent(params: RunParams): Promise<RunOutcome> {
   const loadedDailySkill = toolset.skills.some(
     (skill) => skill.full && skill.name.includes('每日股价趋势'),
   );
-  const dailyRequest = /(开盘|早盘|盘中|尾盘|今日|今天|当天|短线|当日|早市)/.test(lastUserText(llmMessages));
+  const dailyRequest = /(开盘|早盘|盘中|尾盘|今日|今天|当天|短线|当日|早市)/.test(originalUserRequest);
   const useDailyFinalizer = loadedDailySkill && (dailyRequest || !loadedStockSkill);
   const loadedEquitySkill = loadedStockSkill || loadedDailySkill;
   const wroteArtifact = parts.some(
@@ -1303,7 +1304,7 @@ export async function runAgent(params: RunParams): Promise<RunOutcome> {
   ) {
     try {
       const generated = buildStockArtifact(finalStockText, {
-        userRequest: lastUserText(llmMessages).trim(),
+        userRequest: originalUserRequest.trim(),
         daily: useDailyFinalizer,
       });
       const name = generated.name;
