@@ -2,6 +2,7 @@ import { and, eq } from 'drizzle-orm';
 import { getDb } from '@/server/db/client';
 import { attachments } from '@/server/db/schema';
 import { ApiError, errorResponse, requireApi } from '@/server/http';
+import { assertOwner, canAccessOwned } from '@/server/auth/ownership';
 import { getObject } from '@/server/storage';
 
 export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
@@ -16,6 +17,10 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
       .limit(1);
     const attachment = rows[0];
     if (!attachment) throw new ApiError(404, '附件不存在');
+    // 未随消息发送的草稿附件按上传者归属；已发送的按会话归属
+    assertOwner(await canAccessOwned(auth, { createdBy: attachment.createdBy, threadId: attachment.threadId }), '附件');
+    // 未随消息发送的草稿附件按上传者归属；已发送的按会话归属
+    assertOwner(await canAccessOwned(auth, { createdBy: attachment.createdBy, threadId: attachment.threadId }), '附件');
 
     let buffer: Buffer;
     try {

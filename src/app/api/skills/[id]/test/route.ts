@@ -22,7 +22,7 @@ const Body = z.object({
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
   try {
     assertSameOrigin(req);
-    const auth = await requireApi('member');
+    const auth = await requireApi('admin');
     rateLimit(`skill-test:${auth.user.id}`, 20, 60_000);
     const { id } = await ctx.params;
     const body = Body.parse(await readJson(req));

@@ -6,6 +6,8 @@ import { audit } from '@/server/audit';
 import { ApiError, assertSameOrigin, errorResponse, json, requireApi } from '@/server/http';
 import { MAX_PACKAGE_BYTES, parseSkillMarkdown, validateSkillPackage } from '@/server/skills/package';
 import { parseSkillZip } from '@/server/skills/zip';
+import { isPrivileged } from '@/server/auth/ownership';
+import { env } from '@/server/env';
 import { installSkill } from '@/server/skills/installs';
 import { skillProfile } from '@/server/skills/profile';
 
@@ -22,6 +24,14 @@ export async function POST(req: Request) {
     if (!(file instanceof File)) throw new ApiError(422, '请选择技能包（zip）文件');
     if (file.size > MAX_PACKAGE_BYTES) throw new ApiError(422, '技能包不能超过 10MB');
     const { files, root } = parseSkillZip(new Uint8Array(await file.arrayBuffer()));
+    // 技能脚本与主进程同权限执行、目前没有容器级沙箱：含脚本的技能包只允许管理员上传，
+    // 普通成员可以上传纯说明类技能。脚本要进入工作台，请经 AI 中台发布并审批
+    if (files.some((f) => f.kind === 'script') && !isPrivileged(auth.role)) {
+      throw new ApiError(403, '含脚本的技能包只能由管理员上传，请联系管理员或通过 AI 中台发布', 'scripts_require_admin');
+    }
+    if (files.some((f) => f.kind === 'script') && !env.SKILL_ALLOW_SCRIPTS) {
+      throw new ApiError(403, '当前部署未开启技能脚本执行', 'scripts_disabled');
+    }
     const entry = files.find((f) => f.path === 'SKILL.md')!;
     const parsed = parseSkillMarkdown(entry.content);
     if (parsed.errors.length) throw new ApiError(422, `SKILL.md 校验失败：${parsed.errors.join('；')}`);

@@ -10,6 +10,7 @@ import {
   readJson,
   requireApi,
 } from '@/server/http';
+import { assertOwner, ownsTask, ownsThread } from '@/server/auth/ownership';
 import { audit } from '@/server/audit';
 import { resumeTask } from '@/server/tasks/runner';
 
@@ -30,6 +31,10 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
       .limit(1);
     const approval = rows[0];
     if (!approval) throw new ApiError(404, '审批单不存在');
+    // 审批只允许发起人本人或组织管理员：否则任何成员都能批准他人私有线程里的脚本执行、外部调用
+    assertOwner((await ownsThread(auth, approval.threadId)) || (await ownsTask(auth, approval.taskId)), '审批单');
+    // 审批只允许发起人本人或组织管理员：否则任何成员都能批准他人私有线程里的脚本执行、外部调用
+    assertOwner((await ownsThread(auth, approval.threadId)) || (await ownsTask(auth, approval.taskId)), '审批单');
     if (approval.status !== 'pending') throw new ApiError(409, '该审批已处理', 'already_decided');
 
     await db

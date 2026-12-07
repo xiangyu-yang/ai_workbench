@@ -52,7 +52,7 @@ async function load(orgId: string, id: string) {
 
 export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
   try {
-    const auth = await requireApi('viewer');
+    const auth = await requireApi('admin');
     const { id } = await ctx.params;
     const row = await load(auth.org.id, id);
     return json({

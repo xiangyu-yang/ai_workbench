@@ -1,13 +1,16 @@
 import type { Skill, SkillManifest } from '@/server/db/schema';
 import { fetchText } from '@/server/security/ssrf';
 import { truncate } from '@/server/agent/validate';
+import { ApiError } from '@/server/http';
 import type { RuntimeTool } from './types';
 
+// 模板只允许引用调用参数。曾经支持 {{env.NAME}} 读取服务器环境变量：任何成员都能建一个
+// URL 里带 {{env.APP_SECRET}} 的 HTTP 工具并试跑，把主密钥、数据库口令等发到任意外部地址。
 function interpolate(template: string, args: Record<string, unknown>, mode: 'url' | 'raw' | 'json'): string {
-  const withEnv = template.replace(/\{\{\s*env\.([A-Z0-9_]+)\s*\}\}/g, (_match, key: string) =>
-    process.env[key] || '',
-  );
-  return withEnv.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (_match, key: string) => {
+  if (/\{\{\s*env\./i.test(template)) {
+    throw new ApiError(422, 'HTTP 工具模板不允许引用服务器环境变量', 'env_template_forbidden');
+  }
+  return template.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (_match, key: string) => {
     const value = args[key];
     if (value === undefined || value === null) return '';
     const str = typeof value === 'string' ? value : JSON.stringify(value);

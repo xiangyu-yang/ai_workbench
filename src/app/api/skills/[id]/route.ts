@@ -73,7 +73,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
 export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }> }) {
   try {
     assertSameOrigin(req);
-    const auth = await requireApi('member');
+    const auth = await requireApi('admin');
     const { id } = await ctx.params;
     const skill = await load(auth.org.id, id);
     assertSkillEditable(auth, skill);

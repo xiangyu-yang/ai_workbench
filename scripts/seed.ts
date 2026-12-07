@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
 import { getDb } from '../src/server/db/client';
 import {
@@ -92,11 +93,14 @@ Cuter 是面向集团企业的 AI 工作台：用自然语言下达目标，平�
 async function main() {
   const db = await getDb();
   const email = 'admin@cuter.ai';
+  // 初始口令：优先取 ADMIN_PASSWORD；否则随机生成并只在此时打印一次。
+  // 固定口令会随代码一起泄露，等于所有部署共用一把钥匙
+  const initialPassword = process.env.ADMIN_PASSWORD || randomBytes(9).toString('base64url');
 
   const existing = await db.select().from(users).where(eq(users.email, email)).limit(1);
   if (existing.length) {
     console.log('[cuter seed] 已存在种子账号，跳过');
-    console.log('  账号: admin@cuter.ai / Cuter2026');
+    console.log('  账号: admin@cuter.ai');
     process.exit(0);
   }
 
@@ -117,7 +121,7 @@ async function main() {
     id: userId,
     email,
     name: '乔治',
-    passwordHash: await hashPassword('Cuter2026'),
+    passwordHash: await hashPassword(initialPassword),
     avatarColor: '#7c6cff',
   });
 
@@ -195,7 +199,7 @@ async function main() {
   console.log('\n[cuter seed] 完成');
   console.log('  登录地址: http://localhost:3100/login');
   console.log('  账号: admin@cuter.ai');
-  console.log('  密码: Cuter2026');
+  console.log(`  初始密码: ${initialPassword}（仅显示这一次，请立即登录修改）`);
   process.exit(0);
 }
 

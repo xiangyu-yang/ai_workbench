@@ -16,6 +16,7 @@ import {
   readJson,
   requireApi,
 } from '@/server/http';
+import { isPrivileged } from '@/server/auth/ownership';
 
 const ScheduleInput = z.object({
   enabled: z.boolean().default(false),
@@ -47,6 +48,8 @@ export async function GET(req: Request) {
       .where(
         and(
           eq(tasks.orgId, auth.org.id),
+          // 任务属于创建者：普通成员只看得到自己的任务（任务详情包含私有线程的消息），管理员可见全部
+          isPrivileged(auth.role) ? undefined : eq(tasks.createdBy, auth.user.id),
           status
             ? inArray(tasks.status, status.split(',').filter(Boolean))
             : undefined,

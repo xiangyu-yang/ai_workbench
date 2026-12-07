@@ -4,6 +4,7 @@ import { DATA_DIR } from '@/server/env';
 import { getObject } from '@/server/storage';
 import { getArtifact } from '@/server/artifacts';
 import { ApiError, errorResponse, requireApi } from '@/server/http';
+import { assertOwner, canAccessOwned } from '@/server/auth/ownership';
 
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
   try {
@@ -11,6 +12,8 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     const { id } = await ctx.params;
     const artifact = await getArtifact(auth.org.id, id);
     if (!artifact) throw new ApiError(404, '交付物不存在');
+    assertOwner(await canAccessOwned(auth, { threadId: artifact.threadId, taskId: artifact.taskId }), '交付物');
+    assertOwner(await canAccessOwned(auth, { threadId: artifact.threadId, taskId: artifact.taskId }), '交付物');
 
     let buffer: Buffer | null = null;
     try {

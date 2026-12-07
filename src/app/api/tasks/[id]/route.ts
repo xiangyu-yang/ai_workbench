@@ -19,6 +19,7 @@ import {
   readJson,
   requireApi,
 } from '@/server/http';
+import { assertOwner, ownsTask } from '@/server/auth/ownership';
 import { nextCronTime, validateCron } from '@/server/tasks/cron';
 
 export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
@@ -34,6 +35,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
       .limit(1);
     const row = rows[0];
     if (!row) throw new ApiError(404, '任务不存在');
+    assertOwner(await ownsTask(auth, id), '任务');
 
     const [stepRows, events, artifactRows, approvalRows] = await Promise.all([
       db.select().from(taskSteps).where(eq(taskSteps.taskId, id)).orderBy(asc(taskSteps.ordinal)),
@@ -106,6 +108,7 @@ export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }
       .limit(1);
     const task = rows[0];
     if (!task) throw new ApiError(404, '任务不存在');
+    assertOwner(await ownsTask(auth, task.id), '任务');
     if (['queued', 'planning', 'running', 'waiting_approval'].includes(task.status)) {
       throw new ApiError(409, '任务正在执行或等待审批，请先取消', 'task_busy');
     }
@@ -147,6 +150,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
       .limit(1);
     const task = rows[0];
     if (!task) throw new ApiError(404, '任务不存在');
+    assertOwner(await ownsTask(auth, task.id), '任务');
 
     if (input.schedule) {
       let schedule = { enabled: false } as typeof task.schedule;

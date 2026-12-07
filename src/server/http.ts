@@ -67,9 +67,16 @@ export async function requireApi(minRole: Role = 'viewer'): Promise<AuthContext>
 }
 
 export function getIp(req: Request): string {
-  const fwd = req.headers.get('x-forwarded-for');
-  if (fwd) return fwd.split(',')[0].trim();
-  return req.headers.get('x-real-ip') || '127.0.0.1';
+  // 只有部署在可信反向代理之后（TRUST_PROXY=true）才信任转发头：否则客户端可以伪造
+  // X-Forwarded-For，每次换一个值绕过按 IP 的限流。拿不到可信 IP 时所有请求落在同一个桶里，
+  // 限流退化为按账号维度
+  if (env.TRUST_PROXY) {
+    const fwd = req.headers.get('x-forwarded-for');
+    if (fwd) return fwd.split(',')[0].trim();
+    const real = req.headers.get('x-real-ip');
+    if (real) return real.trim();
+  }
+  return 'unknown';
 }
 
 /** 同源校验，防御 CSRF（SameSite 之外的第二道防线） */

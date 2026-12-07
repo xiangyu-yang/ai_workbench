@@ -34,6 +34,16 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     if (membership.role === 'owner' && auth.role !== 'owner') {
       throw new ApiError(403, '只有所有者可以变更所有者角色');
     }
+    if (membership.role === 'owner' && input.role !== 'owner') {
+      // 组织必须始终至少有一个所有者，否则再也无法转让所有权
+      const owners = await db
+        .select({ id: memberships.id })
+        .from(memberships)
+        .where(and(eq(memberships.orgId, auth.org.id), eq(memberships.role, 'owner')));
+      if (owners.length <= 1) {
+        throw new ApiError(400, '不能取消最后一个所有者的所有权，请先转让给其他成员', 'last_owner');
+      }
+    }
     await db.update(memberships).set({ role: input.role }).where(eq(memberships.id, id));
     await audit(
       { orgId: auth.org.id, actorId: auth.user.id, ip: auth.ip },

@@ -50,10 +50,11 @@ export async function assertSafeUrl(raw: string, allowlist: string[] = []): Prom
   }
   if (!['http:', 'https:'].includes(url.protocol)) throw new Error('仅允许 http/https 协议');
   const hostname = url.hostname.toLowerCase();
+  // 运维显式配置的放行名单优先于其它规则（内网服务只能靠它放行）
+  if (allowedHost(hostname, allowlist)) return url;
   if (hostname === 'localhost' || hostname.endsWith('.local') || hostname.endsWith('.internal')) {
     throw new Error('禁止访问本地或内网地址');
   }
-  if (allowedHost(hostname, allowlist)) return url;
 
   if (net.isIP(hostname)) {
     if (isPrivateIp(hostname)) throw new Error('禁止访问私网地址');

@@ -1,6 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import { getDb } from '@/server/db/client';
 import { connectorTools, connectors, type Connector } from '@/server/db/schema';
+import { assertSafeUrl } from '@/server/security/ssrf';
 import { newId } from '@/server/ids';
 import { decryptSecret } from '@/server/security/crypto';
 import { env } from '@/server/env';
@@ -42,6 +43,11 @@ export async function connect(row: Connector) {
     { capabilities: {} },
   );
   const headers = decryptedHeaders(row);
+  if (row.transport !== 'stdio') {
+    // MCP 服务地址同样要做 SSRF 校验（否则可把连接器指向云元数据或内网服务）；
+    // 企业内网的 MCP 服务通过 MCP_PRIVATE_HOSTS 显式放行
+    await assertSafeUrl(row.url, env.MCP_PRIVATE_HOSTS);
+  }
 
   if (row.transport === 'stdio') {
     if (!env.MCP_ALLOW_STDIO) {

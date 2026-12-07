@@ -35,7 +35,8 @@ export function riskOf(tool: RuntimeTool): string {
   if (tool.name === 'workspace_write') return '将写入工作区并生成可下载的交付物文件';
   if (tool.name === 'http_request') return '将向外部系统发起 HTTP 请求，可能改变第三方数据';
   if (tool.name.startsWith('mcp_')) return '将调用外部连接器，可能读取或修改第三方系统数据';
-  if (tool.name === 'run_skill_script') return '将在隔离目录执行技能脚本，可能产生计算或文件副作用';
+  if (tool.name === 'run_skill_script')
+    return '将在服务器上执行技能脚本（与服务平台同权限、没有沙箱隔离，可读写该进程有权访问的文件），请确认你信任该技能的来源';
   if (tool.name.startsWith('skill_')) return '将调用技能配置的外部接口';
   return '该操作会产生外部副作用';
 }

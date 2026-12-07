@@ -213,12 +213,17 @@ node .next/standalone/server.js   # 需先复制 .next/static、drizzle 与 skil
 | `DATABASE_URL` | 空 | 留空使用 PGlite；生产填 PostgreSQL |
 | `DATA_DIR` | `./.data` | PGlite、Agent workspace、知识库原始文件；本地对象存储回退目录 |
 | `APP_URL` | `http://localhost:3100` | 邀请链接与绝对地址 |
-| `DEMO_MODE` | `true` | 无供应商时启用演示模型 |
+| `DEMO_MODE` | 开发 `true` / 生产 `false` | 无供应商时使用内置模拟模型，并允许无邀请码注册 |
 | `OLLAMA_NUM_CTX` | `32768` | 本地 Ollama 上下文窗口；股票深研建议不低于 32k |
 | `OLLAMA_THINK` | `false` | 是否启用推理模型的思考输出 |
 | `OLLAMA_KEEP_ALIVE` | `30m` | 模型驻留时间 |
 | `OLLAMA_IDLE_TIMEOUT_MS` | `180000` | 连续无输出多久中断，避免界面无限等待 |
-| `MCP_ALLOW_STDIO` | `true` | 是否允许 stdio 连接器（托管环境建议 false） |
+| `MCP_ALLOW_STDIO` | 开发 `true` / 生产 `false` | 是否允许在服务器上启动本地进程作为 MCP 连接器（等同于允许管理员执行任意命令） |
+| `SKILL_ALLOW_SCRIPTS` | 开发 `true` / 生产 `false` | 是否执行技能包里的脚本（与服务平台同权限，目前没有容器级沙箱） |
+| `SIGNUP_ENABLED` | `false` | 是否允许无邀请码注册并自建组织；生产默认关闭 |
+| `TRUST_PROXY` | `false` | 部署在可信反向代理之后时设为 `true`，按 IP 的限流才生效 |
+| `MCP_PRIVATE_HOSTS` | 空 | 允许 MCP 连接器指向的内网主机，逗号分隔，例如 `mcp.corp.local,10.0.0.8` |
+| `ADMIN_PASSWORD` | 空 | 首次 `npm run db:seed` 时管理员账号的初始口令；留空则随机生成并打印一次 |
 | `INPROCESS_WORKER` | `true` | 进程内任务执行器；多副本部署时关闭 |
 | `TASK_CONCURRENCY` | `2` | 单进程任务并发 |
 | `MIGRATE_ON_BOOT` | `true` | 启动时自动迁移 |
@@ -299,6 +304,11 @@ npm run build       # 生产构建
 
 - 密码 scrypt 加盐；会话令牌仅存哈希；Cookie HttpOnly + SameSite=Lax + Origin 校验
 - 所有业务表强制 `org_id` 隔离；RBAC 四级角色
+- **危险能力默认关闭**：`next dev` 下保持开启便于联调；生产构建默认关闭开放注册、stdio 连接器、技能脚本执行，需要时用环境变量显式打开
+- **资源归属**：会话下的附件、交付物、审批和任务按发起人隔离，普通成员只能访问自己的；组织管理员可见全部
+- **审批**：只有发起人或组织管理员能审批；含脚本的技能包只允许管理员上传；HTTP 工具模板不能引用服务器环境变量
+- **技能与连接器的技术接口**（创建、文件读写、试跑、连接器详情）仅管理员可用；普通成员只看到技能市场、专家画廊和连接流程
+- **登录**：账号不存在时也执行等价的口令运算，无法用响应时间枚举邮箱；组织始终至少保留一个所有者
 - 工具出口 SSRF 防护（私网/回环/元数据地址拦截，重定向逐跳校验）
 - 文件沙箱：路径穿越与绝对路径拦截、realpath 复核
 - 提示注入：外部内容包裹为 `untrusted_data`，工具策略独立于模型输出

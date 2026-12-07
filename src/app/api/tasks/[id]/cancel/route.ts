@@ -1,5 +1,6 @@
 import { cancelTask } from '@/server/tasks/runner';
 import { ApiError, assertSameOrigin, errorResponse, json, requireApi } from '@/server/http';
+import { assertOwner, ownsTask } from '@/server/auth/ownership';
 import { audit } from '@/server/audit';
 
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
@@ -7,6 +8,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     assertSameOrigin(req);
     const auth = await requireApi('member');
     const { id } = await ctx.params;
+    assertOwner(await ownsTask(auth, id), '任务');
     const ok = await cancelTask(id, auth.org.id);
     if (!ok) throw new ApiError(404, '任务不存在');
     await audit(

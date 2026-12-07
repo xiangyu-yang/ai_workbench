@@ -624,6 +624,8 @@ export const attachments = pgTable(
     orgId: text('org_id').notNull(),
     threadId: text('thread_id'),
     messageId: text('message_id'),
+    // 上传者：未随消息发送的草稿附件按此归属；已发送的按会话归属
+    createdBy: text('created_by'),
     name: text('name').notNull(),
     mime: text('mime').notNull().default('application/octet-stream'),
     size: integer('size').notNull().default(0),

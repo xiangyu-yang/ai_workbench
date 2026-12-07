@@ -16,7 +16,7 @@ import { assertSkillEditable } from '@/server/skills/profile';
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
   try {
     assertSameOrigin(req);
-    const auth = await requireApi('member');
+    const auth = await requireApi('admin');
     const { id } = await ctx.params;
     const db = await getDb();
     const rows = await db

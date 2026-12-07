@@ -59,7 +59,7 @@ function assertCanManage(
 
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
   try {
-    const auth = await requireApi('viewer');
+    const auth = await requireApi('admin');
     const { id } = await ctx.params;
     await loadSkill(auth.org.id, id);
     const url = new URL(req.url);
@@ -96,7 +96,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
 export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }) {
   try {
     assertSameOrigin(req);
-    const auth = await requireApi('member');
+    const auth = await requireApi('admin');
     const { id } = await ctx.params;
     const skill = await loadSkill(auth.org.id, id);
     assertCanManage(skill, auth);
@@ -212,7 +212,7 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
 export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }> }) {
   try {
     assertSameOrigin(req);
-    const auth = await requireApi('member');
+    const auth = await requireApi('admin');
     const { id } = await ctx.params;
     const skill = await loadSkill(auth.org.id, id);
     assertCanManage(skill, auth);

@@ -52,7 +52,7 @@ export async function GET() {
 export async function POST(req: Request) {
   try {
     assertSameOrigin(req);
-    const auth = await requireApi('member');
+    const auth = await requireApi('admin');
     const input = SkillBody.parse(await readJson(req));
     const manifest = parseManifest(input.manifest);
     if (input.type === 'http' && !manifest.tools.length) {

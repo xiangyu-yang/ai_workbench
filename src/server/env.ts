@@ -47,9 +47,22 @@ export function appSecret(): string {
 export const env = {
   APP_URL,
   IS_PROD,
-  DEMO_MODE: bool(process.env.DEMO_MODE, true),
-  MCP_ALLOW_STDIO: bool(process.env.MCP_ALLOW_STDIO, true),
-  SKILL_ALLOW_SCRIPTS: bool(process.env.SKILL_ALLOW_SCRIPTS, true),
+  // 危险能力的默认值：开发（next dev）保持开启以便本地联调；生产构建默认全部关闭，需要时用环境变量显式打开。
+  //   DEMO_MODE          开放注册、未配置模型时使用内置模拟模型
+  //   MCP_ALLOW_STDIO    允许在服务器上启动本地进程作为 MCP 连接器（等同于允许执行任意命令）
+  //   SKILL_ALLOW_SCRIPTS 允许执行技能包里的脚本（与主进程同权限，目前没有容器级沙箱）
+  DEMO_MODE: bool(process.env.DEMO_MODE, !IS_PROD),
+  MCP_ALLOW_STDIO: bool(process.env.MCP_ALLOW_STDIO, !IS_PROD),
+  SKILL_ALLOW_SCRIPTS: bool(process.env.SKILL_ALLOW_SCRIPTS, !IS_PROD),
+  // 是否允许无邀请码注册（自建组织并成为 owner）；生产默认关闭
+  SIGNUP_ENABLED: bool(process.env.SIGNUP_ENABLED, false),
+  // 是否部署在可信反向代理之后（决定能否信任 X-Forwarded-For / X-Real-IP）
+  TRUST_PROXY: bool(process.env.TRUST_PROXY, false),
+  // 允许 MCP 连接器指向的内网主机（逗号分隔，精确匹配），留空则一律拦截私网地址
+  MCP_PRIVATE_HOSTS: (process.env.MCP_PRIVATE_HOSTS || '')
+    .split(',')
+    .map((h) => h.trim().toLowerCase())
+    .filter(Boolean),
   INPROCESS_WORKER: bool(process.env.INPROCESS_WORKER, true),
   TASK_CONCURRENCY: Math.max(1, Number(process.env.TASK_CONCURRENCY || 2)),
   MIGRATE_ON_BOOT: bool(process.env.MIGRATE_ON_BOOT, true),

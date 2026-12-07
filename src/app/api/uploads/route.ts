@@ -47,6 +47,7 @@ export async function POST(req: Request) {
     await db.insert(attachments).values({
       id,
       orgId: auth.org.id,
+      createdBy: auth.user.id,
       name,
       mime: file.type || 'application/octet-stream',
       size: file.size,

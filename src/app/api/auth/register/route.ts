@@ -16,6 +16,7 @@ import {
   rateLimit,
   readJson,
 } from '@/server/http';
+import { env } from '@/server/env';
 
 const Body = z.object({
   name: z.string().trim().min(1).max(60),
@@ -65,6 +66,11 @@ export async function POST(req: Request) {
       orgId = invite.orgId;
       role = invite.role;
     } else {
+      // 开放注册只是演示 / 开发行为。生产默认必须持邀请码：否则互联网任何人都能注册成
+      // 新组织的 owner，再去配置 stdio 连接器在服务器上执行命令。
+      if (!env.SIGNUP_ENABLED && !env.DEMO_MODE) {
+        throw new ApiError(403, '当前部署未开放注册，请联系管理员获取邀请码', 'signup_disabled');
+      }
       orgId = newId('org');
       const slugBase = slugify(body.orgName || `${body.name}-workspace`, 'workspace');
       const slug = `${slugBase}-${shortToken(5)}`.slice(0, 60);

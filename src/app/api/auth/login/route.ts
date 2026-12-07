@@ -2,7 +2,7 @@ import { asc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { getDb } from '@/server/db/client';
 import { memberships, users } from '@/server/db/schema';
-import { verifyPassword } from '@/server/auth/password';
+import { verifyPassword, hashPassword } from '@/server/auth/password';
 import { createSession, setSessionCookie } from '@/server/auth/session';
 import { audit } from '@/server/audit';
 import {
@@ -20,6 +20,8 @@ const Body = z.object({
   password: z.string().min(1).max(200),
 });
 
+let dummyHash = '';
+
 export async function POST(req: Request) {
   try {
     assertSameOrigin(req);
@@ -30,7 +32,9 @@ export async function POST(req: Request) {
     const db = await getDb();
     const rows = await db.select().from(users).where(eq(users.email, body.email)).limit(1);
     const user = rows[0];
-    const valid = user ? await verifyPassword(body.password, user.passwordHash) : false;
+    // 账号不存在时也做一次等价的口令哈希运算，避免用响应时间枚举已注册邮箱
+    const hash = user ? user.passwordHash : dummyHash || (dummyHash = await hashPassword('not-a-real-password'));
+    const valid = (await verifyPassword(body.password, hash)) && Boolean(user);
     if (!user || !valid) {
       throw new ApiError(401, '邮箱或密码不正确', 'invalid_credentials');
     }
