@@ -13,6 +13,7 @@ import {
   ClipboardList,
   Copy,
   Cpu,
+  Download,
   FileText,
   Image as ImageIcon,
   ListChecks,
@@ -184,7 +185,25 @@ export function ChatView({
     window.addEventListener('pointerup', onUp);
   };
 
-  const activeArtifact = artifacts.find((item) => item.id === activeArtifactId) || null;
+  const artifactFromParts = activeArtifactId
+    ? messages
+        .flatMap((message) => message.parts)
+        .find(
+          (part): part is Extract<ChatPart, { type: 'artifact' }> =>
+            part.type === 'artifact' && part.artifactId === activeArtifactId,
+        )
+    : null;
+  const activeArtifact =
+    artifacts.find((item) => item.id === activeArtifactId) ||
+    (artifactFromParts
+      ? {
+          id: artifactFromParts.artifactId,
+          name: artifactFromParts.name,
+          mime: artifactFromParts.mime,
+          size: artifactFromParts.size,
+          kind: artifactFromParts.kind,
+        }
+      : null);
   const liveAssistant = [...messages]
     .reverse()
     .find(
@@ -1383,27 +1402,43 @@ function MessageItem({
           }
           if (part.type === 'artifact') {
             return (
-              <button
+              <div
                 key={`artifact-${part.artifactId}`}
-                type="button"
-                onClick={() => onPreview(part.artifactId)}
-                className="flex w-full items-center gap-3 rounded-xl border border-line bg-surface-2/70 p-3 text-left transition hover:border-accent/25 hover:bg-surface-2"
+                className="flex w-full items-center gap-2 rounded-xl border border-line bg-surface-2/70 p-2.5 transition hover:border-accent/25 hover:bg-surface-2"
               >
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-accent/25 bg-accent/10 text-accent-2">
-                  <FileText size={16} />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[12.5px] font-medium text-ink">
-                    {part.name}
+                <button
+                  type="button"
+                  onClick={() => onPreview(part.artifactId)}
+                  className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                >
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-accent/25 bg-accent/10 text-accent-2">
+                    <FileText size={16} />
                   </span>
-                  <span className="mt-0.5 block text-[10.5px] text-faint">
-                    交付物 · {bytes(part.size)} · 点击预览
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[12.5px] font-medium text-ink">
+                      {part.name}
+                    </span>
+                    <span className="mt-0.5 block text-[10.5px] text-faint">
+                      交付物 · {bytes(part.size)} · 点击预览
+                    </span>
                   </span>
-                </span>
-                <span className="shrink-0 rounded-md border border-line px-2 py-1 text-[10.5px] text-muted">
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onPreview(part.artifactId)}
+                  className="shrink-0 rounded-md border border-line px-2 py-1 text-[10.5px] text-muted transition hover:border-accent/30 hover:text-ink"
+                >
                   预览
-                </span>
-              </button>
+                </button>
+                <a
+                  href={`/api/artifacts/${part.artifactId}?download=1`}
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-line text-faint transition hover:border-accent/30 hover:text-ink"
+                  title="下载交付物"
+                  aria-label="下载交付物"
+                >
+                  <Download size={12} />
+                </a>
+              </div>
             );
           }
           return null;
