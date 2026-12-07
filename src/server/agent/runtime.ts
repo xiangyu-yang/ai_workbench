@@ -1256,6 +1256,10 @@ export async function runAgent(params: RunParams): Promise<RunOutcome> {
   const dailyRequest = /(开盘|早盘|盘中|尾盘|今日|今天|当天|短线|当日|早市)/.test(originalUserRequest);
   const useDailyFinalizer = loadedDailySkill && (dailyRequest || !loadedStockSkill);
   const loadedEquitySkill = loadedStockSkill || loadedDailySkill;
+  const loadedResearchSkill = toolset.skills.some(
+    (skill) => skill.full && /(深度调研|调研方法论|研究)/.test(skill.name),
+  );
+  const hasDeliverableSkill = loadedEquitySkill || loadedResearchSkill;
   const wroteArtifact = parts.some(
     (part) => part.type === 'tool' && part.name === 'workspace_write' && part.status === 'ok',
   );
@@ -1317,12 +1321,12 @@ export async function runAgent(params: RunParams): Promise<RunOutcome> {
   }
 
   dedupeTextParts(parts);
-  // 只要股票工具已跑完、模型给出了正文但没有写文件，就自动落一个可预览的 Markdown 交付物。
+  // 股票/每日趋势或深度研究技能已跑完、模型给出了正文但没有写文件时，自动落一个可预览的 Markdown 交付物。
   const finalStockText = textOfParts(parts).trim();
   if (
     !cancelled &&
     !errorMessage &&
-    loadedEquitySkill &&
+    hasDeliverableSkill &&
     !wroteArtifact &&
     !parts.some((part) => part.type === 'artifact') &&
     finalStockText.length > 600
