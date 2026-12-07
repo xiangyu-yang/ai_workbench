@@ -297,10 +297,13 @@ curl http://localhost:3100/api/threads/<threadId>/messages
 ## 质量与安全
 
 ```bash
+scripts/ci.sh       # 本地一键：类型检查 → 单元测试 → 生产构建（与 CI 相同）
 npm run typecheck   # TypeScript 严格模式
-npm run test        # Vitest：cron / 分块 / 计算器 / 参数校验 / SSRF / 沙箱 / RBAC / 加密
+npm test            # Vitest：cron / 分块 / 计算器 / 参数校验 / SSRF / 沙箱 / RBAC / 加密 / zip 防炸弹
 npm run build       # 生产构建
 ```
+
+推送到 GitHub 时 `.github/workflows/ci.yml` 自动执行同样的检查。页面渲染异常由 `app/error.tsx`（路由级）和 `app/global-error.tsx`（根布局级）兜底，显示可重试的提示而不是白屏。
 
 - 密码 scrypt 加盐；会话令牌仅存哈希；Cookie HttpOnly + SameSite=Lax + Origin 校验
 - 所有业务表强制 `org_id` 隔离；RBAC 四级角色
