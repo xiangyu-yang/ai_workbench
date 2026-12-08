@@ -44,6 +44,7 @@ export async function POST(req: Request) {
         threadId: row.thread.id,
         messageId,
         mode: row.thread.mode as 'ask' | 'plan' | 'agent',
+        thinking: Boolean(row.thread.thinking),
         resume: true,
         emit: (event) => send(event.type, event),
       });

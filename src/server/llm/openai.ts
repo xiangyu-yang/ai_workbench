@@ -72,13 +72,21 @@ export async function openaiStream(params: StreamChatParams): Promise<LlmResult>
   }
 
   let response: Response;
-  try {
-    response = await fetch(chatUrl(provider.baseUrl), {
+  // 思考过程开关：不同上游的参数名不一样，这里同时带上两种最常见的写法（vLLM / SGLang / DashScope 等）。
+  // 上游不认识这些参数时会返回 400（如 OpenAI 官方接口）：去掉参数重试一次，只是不显示思考过程，不影响回答
+  const thinkingParams: Record<string, unknown> = params.thinking
+    ? { enable_thinking: true, chat_template_kwargs: { enable_thinking: true } }
+    : {};
+  const request = (extra: Record<string, unknown>) =>
+    fetch(chatUrl(provider.baseUrl), {
       method: 'POST',
       headers,
-      body: JSON.stringify(body),
+      body: JSON.stringify({ ...body, ...extra }),
       signal: controller.signal,
     });
+  try {
+    response = await request(thinkingParams);
+    if (response.status === 400 && params.thinking) response = await request({});
   } catch (err) {
     signal?.removeEventListener('abort', onAbort);
     if (signal?.aborted) throw new Error('已取消');

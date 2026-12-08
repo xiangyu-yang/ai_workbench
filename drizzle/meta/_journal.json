@@ -36,6 +36,13 @@
       "when": 1796634144880,
       "tag": "0004_attachment_owner",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796688630951,
+      "tag": "0005_thread_thinking",
+      "breakpoints": true
     }
   ]
 }

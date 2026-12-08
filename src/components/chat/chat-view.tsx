@@ -218,6 +218,8 @@ export function ChatView({
     setExpertId(id);
     setSkillIds(null);
   };
+  // 思考过程开关（按会话保存）：打开后模型先输出思考过程，再输出最终答案
+  const [thinking, setThinking] = React.useState(false);
   React.useEffect(() => {
     const expert = experts.find((item) => item.id === expertId);
     if (expert?.requiresExecution && mode !== 'agent') {
@@ -375,6 +377,11 @@ export function ChatView({
             }
             if (payload.mode === 'ask' || payload.mode === 'plan' || payload.mode === 'agent') {
               setMode(payload.mode);
+            }
+            const thinkingFlag = payload.thinking;
+            if (typeof thinkingFlag === 'boolean') {
+              setThinking(thinkingFlag);
+              patchAssistant((msg) => ({ ...msg, thinking: thinkingFlag }));
             }
             break;
           }
@@ -636,6 +643,7 @@ export function ChatView({
           expertId,
           mode: activeMode,
           skillIds,
+          thinking,
           text: clean,
           attachmentIds: attachments.map((item) => item.id),
         }),
@@ -866,6 +874,8 @@ export function ChatView({
                   onSkillsChange={changeSkills}
                   mode={mode}
                   onModeChange={setMode}
+                  thinking={thinking}
+                  onThinkingChange={setThinking}
                   streaming={streaming}
                   onSend={send}
                   onStop={stop}
@@ -940,6 +950,8 @@ export function ChatView({
                   onSkillsChange={changeSkills}
                   mode={mode}
                   onModeChange={setMode}
+                  thinking={thinking}
+                  onThinkingChange={setThinking}
                   streaming={streaming}
                   onSend={send}
                   onStop={stop}
@@ -1230,6 +1242,8 @@ function MessageItem({
   const reasoning = message.parts.filter(
     (part): part is Extract<ChatPart, { type: 'reasoning' }> => part.type === 'reasoning',
   );
+  // 思考块是否展开由用户控制：打开开关时默认展开，读完后可以手动收起
+  const [reasoningOpen, setReasoningOpen] = React.useState(message.thinking === true || reasoning[0]?.open === true);
   const skills = message.parts.filter(
     (part): part is Extract<ChatPart, { type: 'skill' }> => part.type === 'skill',
   );
@@ -1353,8 +1367,11 @@ function MessageItem({
 
       <div className="space-y-3 pl-0 sm:pl-8">
         {skills.length ? <SkillStrip parts={skills} used={usedSkills} /> : null}
-        {reasoning.length ? (
-          <details className="group/reason overflow-hidden rounded-xl border border-line/80 bg-surface-2">
+        {reasoning.length && message.thinking !== false ? (
+          <details
+            open={reasoningOpen}
+            onToggle={(event) => setReasoningOpen(event.currentTarget.open)}
+            className="group/reason overflow-hidden rounded-xl border border-line/80 bg-surface-2">
             <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-[11.5px] text-muted [&::-webkit-details-marker]:hidden">
               <Brain size={13} className={cn('text-accent-2', streaming && 'animate-pulse')} />
               思考过程
@@ -1541,6 +1558,8 @@ function Composer({
   onSkillsChange,
   mode,
   onModeChange,
+  thinking,
+  onThinkingChange,
   streaming,
   onSend,
   onStop,
@@ -1555,6 +1574,8 @@ function Composer({
   skillIds: string[] | null;
   onSkillsChange: (ids: string[] | null) => void;
   mode: string;
+  thinking: boolean;
+  onThinkingChange: (value: boolean) => void;
   onModeChange: (mode: string) => void;
   streaming: boolean;
   onSend: (text: string, attachments: AttachmentInfo[]) => void | Promise<void>;
@@ -1957,6 +1978,22 @@ function Composer({
             </button>
           ))}
         </div>
+
+        <button
+          type="button"
+          aria-pressed={thinking}
+          title="打开后模型先输出思考过程，再给出最终答案（需要模型本身支持推理）"
+          onClick={() => onThinkingChange(!thinking)}
+          className={cn(
+            'flex h-7 items-center gap-1.5 whitespace-nowrap rounded-md border px-2 text-[10.5px] font-medium transition',
+            thinking
+              ? 'border-accent-2/50 bg-accent-2/10 text-accent-2'
+              : 'border-transparent text-faint hover:text-muted',
+          )}
+        >
+          <Brain size={12} />
+          思考过程
+        </button>
 
         <div className="ml-auto flex items-center gap-1.5">
           <div

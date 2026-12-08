@@ -75,4 +75,6 @@ export type StreamChatParams = {
   onEvent?: (event: LlmStreamEvent) => void;
   /** 演示模型可读取的附加上下文 */
   meta?: { mode?: string; hasPlan?: boolean };
+  /** 是否让模型输出思考过程。缺省（undefined）沿用部署级配置；true / false 为本次调用的明确要求 */
+  thinking?: boolean;
 };

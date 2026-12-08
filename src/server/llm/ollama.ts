@@ -111,7 +111,7 @@ export async function ollamaStream(params: StreamChatParams): Promise<LlmResult>
     model: params.model,
     messages: toNativeMessages(messages),
     stream: true,
-    think: ollamaThink(),
+    think: params.thinking ?? ollamaThink(),
     keep_alive: process.env.OLLAMA_KEEP_ALIVE || '30m',
     options: {
       temperature: params.temperature ?? 0.4,

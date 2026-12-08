@@ -56,6 +56,8 @@ npm run dev       # http://localhost:3100
 ## 产品能力
 
 ### 对话工作台
+
+- **思考过程开关**：对话框的模式按钮旁有「思考过程」开关（默认关闭，按会话保存）。打开后模型先输出思考过程、再输出最终答案：生成过程中思考过程展开并实时滚动，答案开始后自动收起，可再点开查看。Ollama 走原生 `think` 参数；OpenAI 兼容服务会附带常见的开启思考参数（`enable_thinking`、`chat_template_kwargs`），服务不识别时自动去掉参数重试。定时任务与对外 API 调用不输出思考过程
 流式输出、推理过程折叠、实时生成状态与计时、滑动窗口 + 旧对话摘要 + 证据检索、截断提示、技能状态（已加载 / 已使用）、工具调用卡片、引用溯源、可拖拽交付物侧栏（Markdown 预览 / PDF 导出）、附件（图片 / PDF / DOCX / 文本）、停止生成、审批后恢复、失效审批自动对账、批量会话管理、成本用量展示。同一会话保留多轮上下文，并提供 Dark / Light 主题。
 
 - **问答**：只读工具，不写文件、不执行技能脚本，适合事实问答与检索。
@@ -215,7 +217,7 @@ node .next/standalone/server.js   # 需先复制 .next/static、drizzle 与 skil
 | `APP_URL` | `http://localhost:3100` | 邀请链接与绝对地址 |
 | `DEMO_MODE` | 开发 `true` / 生产 `false` | 无供应商时使用内置模拟模型，并允许无邀请码注册 |
 | `OLLAMA_NUM_CTX` | `32768` | 本地 Ollama 上下文窗口；股票深研建议不低于 32k |
-| `OLLAMA_THINK` | `false` | 是否启用推理模型的思考输出 |
+| `OLLAMA_THINK` | `false` | 本地 Ollama 是否输出思考过程的**默认值**；用户在对话框点「思考过程」开关时按会话覆盖并保存 |
 | `OLLAMA_KEEP_ALIVE` | `30m` | 模型驻留时间 |
 | `OLLAMA_IDLE_TIMEOUT_MS` | `180000` | 连续无输出多久中断，避免界面无限等待 |
 | `MCP_ALLOW_STDIO` | 开发 `true` / 生产 `false` | 是否允许在服务器上启动本地进程作为 MCP 连接器（等同于允许管理员执行任意命令） |

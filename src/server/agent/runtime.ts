@@ -46,6 +46,8 @@ export type RunParams = {
   taskId?: string | null;
   depth?: number;
   skillIds?: string[] | null;
+  /** 是否输出思考过程（按会话保存的开关） */
+  thinking?: boolean;
 };
 
 export type RunOutcome = {
@@ -137,6 +139,7 @@ export async function runAgent(params: RunParams): Promise<RunOutcome> {
     threadId: params.threadId,
     taskId: params.taskId || undefined,
     mode,
+    thinking: params.thinking,
   });
 
   const recentUserRows = await db
@@ -726,6 +729,7 @@ export async function runAgent(params: RunParams): Promise<RunOutcome> {
         tools: mode === 'plan' ? undefined : toolDefs,
         temperature: expert?.temperature ?? 0.4,
         signal: params.signal,
+        thinking: params.thinking,
         onEvent: (event) => {
           if (event.type === 'text') {
             stepText += event.delta;
@@ -737,8 +741,10 @@ export async function runAgent(params: RunParams): Promise<RunOutcome> {
             send({ type: 'text', delta: event.delta });
             schedulePersist();
           } else if (event.type === 'reasoning') {
+            // 开关关闭时不保存思考内容（不显示，也不占存储）；打开时在片段上记下来，刷新后仍默认展开
+            if (!params.thinking) return;
             if (!reasoningPart) {
-              reasoningPart = { type: 'reasoning', text: '' };
+              reasoningPart = { type: 'reasoning', text: '', open: true };
               parts.push(reasoningPart);
             }
             reasoningPart.text += event.delta;
@@ -1295,6 +1301,7 @@ export async function runAgent(params: RunParams): Promise<RunOutcome> {
         temperature: expert?.temperature ?? 0.4,
         maxTokens: useDailyFinalizer ? 6144 : 8192,
         signal: params.signal,
+        thinking: false, // 报告合成是强制给出最终答案，不需要思考过程
         onEvent: (event) => {
           if (event.type === 'text') {
             if (!reportPart) {

@@ -48,7 +48,7 @@ export type ToolPart = {
 };
 
 export type TextPart = { type: 'text'; text: string };
-export type ReasoningPart = { type: 'reasoning'; text: string; durationMs?: number };
+export type ReasoningPart = { type: 'reasoning'; text: string; durationMs?: number; /** 这条回答生成时是否打开了「思考过程」开关：刷新后仍默认展开 */ open?: boolean };
 export type CitationPart = {
   type: 'citation';
   index: number;
@@ -582,6 +582,8 @@ export const threads = pgTable(
     title: text('title').notNull().default('新对话'),
     mode: text('mode').notNull().default('agent'),
     skillIds: jsonb('skill_ids').$type<string[] | null>(),
+    /** 是否输出思考过程：打开后模型先输出思考过程，再输出最终答案（默认关闭） */
+    thinking: boolean('thinking').default(false),
     source: text('source').notNull().default('chat'),
     pinned: boolean('pinned').notNull().default(false),
     archived: boolean('archived').notNull().default(false),

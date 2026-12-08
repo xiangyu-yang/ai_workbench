@@ -23,6 +23,7 @@ const Body = z.object({
   text: z.string().max(50_000).default(''),
   attachmentIds: z.array(z.string()).max(6).optional(),
   skillIds: z.array(z.string()).max(5).nullable().optional(),
+  thinking: z.boolean().optional(),
 });
 
 export async function POST(req: Request) {
@@ -141,6 +142,7 @@ export async function POST(req: Request) {
         title,
         mode,
         skillIds,
+        thinking: body.thinking ?? false,
         source: 'chat',
       });
     } else {
@@ -150,6 +152,7 @@ export async function POST(req: Request) {
           expertId,
           mode,
           skillIds,
+          thinking: body.thinking ?? false,
           title: thread.title === '新对话' ? title : thread.title,
           updatedAt: new Date(),
         })
@@ -206,6 +209,7 @@ export async function POST(req: Request) {
         messageId: assistantId,
         mode,
         skillIds,
+        thinking: body.thinking ?? false,
         emit: (event) => send(event.type, event),
       });
       await run.promise;
