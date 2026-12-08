@@ -268,6 +268,7 @@ export async function runAgent(params: RunParams): Promise<RunOutcome> {
     knowledge: knowledgeBlock,
     task: params.taskId ? { title: thread.title, goal: thread.title } : null,
     depth: params.depth || 0,
+    model: resolved.modelId,
   });
 
   const toolCtx: ToolContext = {
