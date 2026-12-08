@@ -88,7 +88,9 @@ export async function POST(req: Request) {
     let expertId: string | null = thread?.expertId || null;
     if (body.expertId !== undefined) expertId = body.expertId;
     if (expertId === undefined) expertId = null;
-    if (!expertId) {
+    if (!expertId && body.expertId === undefined && !thread) {
+      // 兼容不传 expertId 的旧客户端：默认使用组织里的第一个专家。
+      // 显式传 null 表示「不使用专家」——只和模型对话，不加载任何专家技能
       const fallbackRows = await db
         .select({ id: experts.id })
         .from(experts)

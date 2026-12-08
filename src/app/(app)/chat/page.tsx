@@ -49,7 +49,8 @@ export default async function NewChatPage({
       ? launchedApp.expertId
       : null);
   const defaultExpertId =
-    requested || auth.org.settings?.defaultExpertId || expertRows[0]?.id || null;
+    // 专家是可选项：没有指定、组织也没有设置默认专家时，新对话不使用任何专家（仅模型对话）
+    requested || auth.org.settings?.defaultExpertId || null;
   const defaultExpert = expertRows.find((expert) => expert.id === defaultExpertId);
   const modelLabel =
     defaultExpert?.modelId || providerRows[0]?.defaultModel || 'Cuter 演示模型';

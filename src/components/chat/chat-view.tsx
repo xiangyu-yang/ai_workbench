@@ -18,6 +18,7 @@ import {
   Image as ImageIcon,
   ListChecks,
   Loader2,
+  MessageSquare,
   MoreHorizontal,
   PanelRight,
   Paperclip,
@@ -123,9 +124,8 @@ export function ChatView({
   const [approvalRisks, setApprovalRisks] = React.useState<Record<string, string>>(
     Object.fromEntries(initialApprovals.map((item) => [item.id, item.risk])),
   );
-  const [expertId, setExpertId] = React.useState<string | null>(
-    initialExpertId || experts[0]?.id || null,
-  );
+  // 专家是可选项：初始值只来自页面指定（新对话取组织默认专家），没有就是不使用专家
+  const [expertId, setExpertId] = React.useState<string | null>(initialExpertId ?? null);
   const [mode, setMode] = React.useState(initialMode || 'agent');
   const [skillIds, setSkillIds] = React.useState<string[] | null>(() =>
     initialSkillIds === null
@@ -214,9 +214,9 @@ export function ChatView({
             !message.parts.some((part) => part.type === 'tool' && part.status === 'pending_approval'))),
     ) || null;
   const selectedExpert = experts.find((item) => item.id === expertId) || null;
-  const changeExpert = (id: string) => {
+  const changeExpert = (id: string | null) => {
     setExpertId(id);
-    setSkillIds(null);
+    setSkillIds(null); // 技能回到「自动」：自动 = 当前专家绑定的技能，不使用专家时即不加载任何技能
   };
   // 思考过程开关（按会话保存）：打开后模型先输出思考过程，再输出最终答案
   const [thinking, setThinking] = React.useState(false);
@@ -1569,7 +1569,7 @@ function Composer({
 }: {
   experts: ExpertOption[];
   expertId: string | null;
-  onExpertChange: (id: string) => void;
+  onExpertChange: (id: string | null) => void;
   skills: SkillOption[];
   skillIds: string[] | null;
   onSkillsChange: (ids: string[] | null) => void;
@@ -1773,7 +1773,7 @@ function Composer({
             ) : (
               <Sparkles size={13} className="text-faint" />
             )}
-            <span className="max-w-[110px] truncate">{selected?.name || '通用助手'}</span>
+            <span className={cn('max-w-[110px] truncate', !selected && 'text-faint')}>{selected?.name || '不使用专家'}</span>
             <ChevronDown size={11} className="text-faint" />
           </button>
           {expertOpen ? (
@@ -1781,9 +1781,29 @@ function Composer({
               <div className="fixed inset-0 z-40" onClick={() => setExpertOpen(false)} />
               <div className="absolute bottom-full left-0 z-50 mb-2 w-[300px] animate-fade-up overflow-hidden rounded-xl border border-line bg-surface p-1.5 shadow-2xl">
                 <p className="px-2.5 pb-1 pt-1.5 text-[10px] uppercase tracking-wider text-faint">
-                  召唤专家
+                  召唤专家（可选）
                 </p>
                 <div className="max-h-[280px] overflow-y-auto">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onExpertChange(null);
+                      setExpertOpen(false);
+                    }}
+                    className={cn(
+                      'flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition',
+                      expertId === null ? 'bg-surface-3' : 'hover:bg-surface-3',
+                    )}
+                  >
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-line text-faint">
+                      <MessageSquare size={14} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[12px] font-medium text-ink">不使用专家</span>
+                      <span className="mt-0.5 block text-[10.5px] text-faint">只和模型对话，不加载任何专家技能</span>
+                    </span>
+                    {expertId === null ? <Check size={13} className="mt-0.5 shrink-0 text-accent-2" /> : null}
+                  </button>
                   {experts.map((expert) => (
                     <button
                       key={expert.id}
