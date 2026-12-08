@@ -1773,7 +1773,7 @@ function Composer({
             ) : (
               <Sparkles size={13} className="text-faint" />
             )}
-            <span className={cn('max-w-[110px] truncate', !selected && 'text-faint')}>{selected?.name || '不使用专家'}</span>
+            <span className={cn('max-w-[110px] truncate', !selected && 'text-faint')}>{selected?.name || '仅对话'}</span>
             <ChevronDown size={11} className="text-faint" />
           </button>
           {expertOpen ? (
@@ -1799,7 +1799,7 @@ function Composer({
                       <MessageSquare size={14} />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block text-[12px] font-medium text-ink">不使用专家</span>
+                      <span className="block text-[12px] font-medium text-ink">仅对话</span>
                       <span className="mt-0.5 block text-[10.5px] text-faint">只和模型对话，不加载任何专家技能</span>
                     </span>
                     {expertId === null ? <Check size={13} className="mt-0.5 shrink-0 text-accent-2" /> : null}
